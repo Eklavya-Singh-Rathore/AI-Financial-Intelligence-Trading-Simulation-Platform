@@ -22,7 +22,7 @@ dependencies = [
     "pandas>=2.2",
     "numpy>=1.26",
     "tqdm>=4.66",
-    "nautilus_trader==1.230.0",
+    "nautilus_trader==1.231.0",
     "google-genai>=1.0",
     "openai>=1.40",
     "pgvector>=0.3",
