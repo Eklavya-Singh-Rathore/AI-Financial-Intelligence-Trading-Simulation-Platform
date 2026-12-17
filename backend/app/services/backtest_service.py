@@ -12,6 +12,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.backtesting.base import BacktestConfig, BacktesterError, BacktestResult
 from app.backtesting.registry import get_backtester
+from app.core.config import get_settings
+from app.db.base import finish_preview_read
 from app.models.backtest import Backtest
 from app.models.instrument import Instrument
 from app.services import market_data
@@ -73,8 +75,19 @@ async def run_backtest(
         end=end,
     )
     backtester = get_backtester(engine)
+    await finish_preview_read(session)
     # CPU-bound engine work must not block the event loop (audit CRIT-2).
-    result = await asyncio.to_thread(backtester.run, df, config)
+    try:
+        result = await asyncio.to_thread(backtester.run, df, config)
+    except BacktesterError as exc:
+        if not (
+            get_settings().local_guest_preview
+            and engine == "nautilus"
+            and str(exc).startswith("NautilusTrader unavailable:")
+        ):
+            raise
+        result = await asyncio.to_thread(get_backtester("simple").run, df, config)
+        result.meta["engine_notice"] = "NautilusTrader is unavailable locally. Results use the simple engine."
 
     actual_start = df.index[0].date()
     actual_end = df.index[-1].date()

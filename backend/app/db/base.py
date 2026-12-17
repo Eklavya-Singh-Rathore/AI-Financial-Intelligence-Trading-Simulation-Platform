@@ -87,6 +87,12 @@ async def get_session() -> AsyncGenerator[AsyncSession, None]:
         yield session
 
 
+async def finish_preview_read(session: AsyncSession) -> None:
+    """Release the guest preview's single connection before slow external work."""
+    if get_settings().local_guest_preview:
+        await session.commit()
+
+
 async def dispose_engine() -> None:
     """Dispose the engine (call on application shutdown).
 

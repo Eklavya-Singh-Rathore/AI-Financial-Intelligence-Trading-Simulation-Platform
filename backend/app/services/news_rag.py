@@ -23,6 +23,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
+from app.db.base import finish_preview_read
 from app.models.research import ResearchDocument
 from app.services import embeddings
 
@@ -134,6 +135,7 @@ async def ingest_headlines(
             .all()
         )
         fresh = [(digest, h) for digest, h in hashes.items() if digest not in existing]
+        await finish_preview_read(session)
         if not fresh:
             return 0
 

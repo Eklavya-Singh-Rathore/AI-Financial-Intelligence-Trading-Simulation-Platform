@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.agents.context import untrusted_block
 from app.agents.orchestrator import _latest_indicators, _price_summary
 from app.core.config import get_settings
+from app.db.base import finish_preview_read
 from app.llm.registry import get_llm_client
 from app.models.agent_run import AgentRun
 from app.models.chat import ChatMessage, ChatSession
@@ -79,10 +80,12 @@ async def _next_seq(session: AsyncSession, session_id: uuid.UUID) -> int:
     return int(result.scalar() or 0) + 1
 
 
-async def _recent_decisions(session: AsyncSession, limit: int = 5) -> list[str]:
+async def _recent_decisions(
+    session: AsyncSession, owner_id: uuid.UUID | None, limit: int = 5
+) -> list[str]:
     result = await session.execute(
         select(AgentRun)
-        .where(AgentRun.status == "completed")
+        .where(AgentRun.status == "completed", AgentRun.user_id == owner_id)
         .order_by(AgentRun.created_at.desc())
         .limit(limit)
     )
@@ -163,10 +166,12 @@ async def send_message(
     instruments = await market_data.list_instruments(session)
     matched = detect_symbols(message, instruments)
     market_lines = await _market_lines(session, matched)
-    decision_lines = await _recent_decisions(session)
+    decision_lines = await _recent_decisions(session, chat.user_id)
+    await finish_preview_read(session)
     memory_notes = await embeddings.recall_message_notes(
-        session, message, top_k=get_settings().agent_memory_top_k
+        session, message, owner_id=chat.user_id, top_k=get_settings().agent_memory_top_k
     )
+    await finish_preview_read(session)
     news_docs = await news_rag.search_news(session, message)
     news_lines = news_rag.citation_lines(news_docs)
     history_rows = (
@@ -182,6 +187,7 @@ async def send_message(
         .all()
     )
     history = [(m.role, m.content[:500]) for m in reversed(history_rows)]
+    await finish_preview_read(session)
 
     prompt = build_user_prompt(
         message, market_lines, decision_lines, memory_notes, history, news_lines=news_lines

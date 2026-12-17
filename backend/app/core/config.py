@@ -52,6 +52,7 @@ class Settings(BaseSettings):
     # URL looks like a PgBouncer/Supabase pooler (transaction mode breaks named
     # prepared statements), default cache otherwise.
     db_statement_cache_size: int | None = None
+    local_guest_preview: bool = False
 
     # --- Hugging Face / Kronos ---
     hf_token: str | None = None

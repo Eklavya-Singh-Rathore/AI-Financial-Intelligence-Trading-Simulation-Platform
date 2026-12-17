@@ -110,6 +110,7 @@ for router in _PROTECTED:
 
 # Probes are always open (rate limiter + auth both skip them).
 app.include_router(health.router)
+app.include_router(guest.entry_router)
 
 
 @app.get("/live", tags=["health"])
