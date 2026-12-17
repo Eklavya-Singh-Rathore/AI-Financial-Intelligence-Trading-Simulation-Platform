@@ -1,4 +1,5 @@
 // Typed client over the same-origin proxy (mirrors the FastAPI pydantic schemas).
+import { getGuestSession, isGuestWorkspace, LOCAL_GUEST_HEADER } from "./localGuest";
 
 export type InstrumentSummary = {
   symbol: string;
@@ -251,9 +252,12 @@ export type EarningsOut = {
 };
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const headers = new Headers(init?.headers);
+  headers.set("content-type", "application/json");
+  if (isGuestWorkspace()) headers.set(LOCAL_GUEST_HEADER, await getGuestSession());
   const res = await fetch(`/api/backend/${path}`, {
     ...init,
-    headers: { "content-type": "application/json", ...(init?.headers ?? {}) },
+    headers,
   });
   if (!res.ok) {
     let detail = `${res.status}`;

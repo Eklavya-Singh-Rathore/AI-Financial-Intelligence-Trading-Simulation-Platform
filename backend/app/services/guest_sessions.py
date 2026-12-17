@@ -38,9 +38,10 @@ async def resolve_workspace(token: str) -> uuid.UUID | None:
     if len(token) != len(TOKEN_PREFIX) + 43:
         return None
     async with get_sessionmaker()() as session:
-        return await session.scalar(text("""
+        owner = await session.scalar(text("""
             SELECT owner_id FROM guest_sessions WHERE token_hash = :digest AND expires_at > now()
         """), {"digest": token_hash(token)})
+        return owner if isinstance(owner, uuid.UUID) else None
 
 
 async def close_workspace(owner: uuid.UUID) -> None:
@@ -62,5 +63,7 @@ async def purge_expired_workspaces() -> None:
         """))).all()
         for owner in owners:
             await reset_workspace(session, owner)
-            await session.execute(text("DELETE FROM guest_sessions WHERE owner_id = :owner"), {"owner": owner})
+            await session.execute(
+                text("DELETE FROM guest_sessions WHERE owner_id = :owner"), {"owner": owner}
+            )
             await session.commit()

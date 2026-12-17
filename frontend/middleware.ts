@@ -2,8 +2,15 @@
 // Skipped entirely when Supabase env is absent (bare local dev).
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { LOCAL_GUEST_COOKIE } from "./lib/localGuest";
 
 export async function middleware(request: NextRequest) {
+  const pathname = request.nextUrl.pathname;
+  const guestPage = ["/", "/portfolio", "/simulation", "/agents", "/chat", "/insights"].includes(pathname) ||
+    /^\/(?:instruments|agents)\/[^/]+$/.test(pathname);
+  if (guestPage && request.cookies.get(LOCAL_GUEST_COOKIE)?.value === "1") {
+    return NextResponse.next();
+  }
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if (!url || !anon) return NextResponse.next(); // auth not configured
@@ -27,6 +34,16 @@ export async function middleware(request: NextRequest) {
   } = await supabase.auth.getUser();
 
   const isLogin = request.nextUrl.pathname.startsWith("/login");
+  const legacyGuestEmail = process.env.GUEST_EMAIL?.trim().toLowerCase();
+  if (legacyGuestEmail && user?.email?.toLowerCase() === legacyGuestEmail) {
+    await supabase.auth.signOut({ scope: "local" });
+    if (isLogin) return response;
+    const to = request.nextUrl.clone();
+    to.pathname = "/login";
+    const redirect = NextResponse.redirect(to);
+    for (const cookie of response.cookies.getAll()) redirect.cookies.set(cookie);
+    return redirect;
+  }
   if (!user && !isLogin) {
     const to = request.nextUrl.clone();
     to.pathname = "/login";

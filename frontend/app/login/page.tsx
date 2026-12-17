@@ -20,6 +20,7 @@ import { useEffect, useState } from "react";
 import { Button, Card, CardBody, Input } from "@/components/ui";
 import { cn } from "@/lib/ui";
 import { authConfigured, supabaseBrowser } from "@/lib/supabase";
+import { enterGuestWorkspace, isGuestWorkspace, leaveGuestWorkspace } from "@/lib/localGuest";
 
 const REPO_URL =
   "https://github.com/Eklavya-Singh-Rathore/AI-Financial-Intelligence-Trading-Simulation-Platform";
@@ -77,14 +78,18 @@ export default function LandingPage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [guestEnabled, setGuestEnabled] = useState(false);
+  const [temporaryGuest, setTemporaryGuest] = useState(false);
   const [guestBusy, setGuestBusy] = useState(false);
 
-  // Only show "Continue as Guest" when the server has guest credentials.
   useEffect(() => {
     let active = true;
     fetch("/api/guest")
       .then((r) => r.json())
-      .then((d) => active && setGuestEnabled(Boolean(d?.enabled)))
+      .then((d) => {
+        if (!active) return;
+        setGuestEnabled(Boolean(d?.enabled));
+        setTemporaryGuest(Boolean(d?.temporary));
+      })
       .catch(() => {});
     return () => {
       active = false;
@@ -113,6 +118,10 @@ export default function LandingPage() {
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
         throw new Error(body?.error ?? "guest sign-in failed");
+      }
+      if ((await res.json()).temporary) {
+        enterGuestWorkspace();
+        return;
       }
       clearAssistantSession();
       router.push("/");
@@ -143,6 +152,10 @@ export default function LandingPage() {
         if (error) throw error;
       }
       clearAssistantSession();
+      if (isGuestWorkspace()) {
+        leaveGuestWorkspace("/");
+        return;
+      }
       router.push("/");
       router.refresh();
     } catch (err) {
@@ -248,7 +261,9 @@ export default function LandingPage() {
               >
                 <User size={15} /> {guestBusy ? "Starting…" : "Continue as Guest"}
               </button>
-              <p className="text-xs text-ink-3">Explore the platform without an account</p>
+              <p className="text-xs text-ink-3">
+                {temporaryGuest ? "Explore FinIntel in a workspace that resets on refresh." : "Explore the platform without an account"}
+              </p>
             </>
           )}
 

@@ -150,7 +150,9 @@ async def gather_context(
     await news_rag.ingest_headlines(session, instrument.symbol, headlines)
 
     # Memory: similar past conclusions for this symbol.
-    ctx.memory_notes = await _recall_notes(session, instrument.symbol, owner_id, settings.agent_memory_top_k)
+    ctx.memory_notes = await _recall_notes(
+        session, instrument.symbol, owner_id, settings.agent_memory_top_k
+    )
     return ctx
 
 
