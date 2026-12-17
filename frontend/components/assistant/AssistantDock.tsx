@@ -10,6 +10,7 @@ import { ContextChips } from "@/components/chat/ContextChips";
 import { Sheet, Spinner } from "@/components/ui";
 import { api } from "@/lib/api";
 import { resolveAssistantSession, withRouteContext } from "@/lib/assistantSession.mjs";
+import { isGuestWorkspace } from "@/lib/localGuest";
 
 const STORAGE_KEY = "assistant_session_id";
 
@@ -57,12 +58,13 @@ export function AssistantDock() {
     setInitError(null);
     try {
       const list = await qc.fetchQuery({ queryKey: ["chatSessions"], queryFn: api.chatSessions });
-      const resolved = resolveAssistantSession(localStorage.getItem(STORAGE_KEY), list);
+      const guest = isGuestWorkspace();
+      const resolved = guest ? null : resolveAssistantSession(localStorage.getItem(STORAGE_KEY), list);
       if (resolved) {
         setSessionId(resolved);
       } else {
         const created = await api.createChat();
-        localStorage.setItem(STORAGE_KEY, created.id);
+        if (!guest) localStorage.setItem(STORAGE_KEY, created.id);
         setSessionId(created.id);
         qc.invalidateQueries({ queryKey: ["chatSessions"] });
       }

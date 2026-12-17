@@ -5,6 +5,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
+import { LOCAL_GUEST_BACKEND, LOCAL_GUEST_COOKIE, LOCAL_GUEST_HEADER, supportsLocalGuest } from "@/lib/localGuest";
 
 // Forecast, backtest and chat are single synchronous calls that may ride out
 // a Render cold start (~1 min) plus Hugging Face Space inference/wake-up.
@@ -27,7 +28,10 @@ async function userAccessToken(): Promise<string | null> {
 }
 
 async function proxy(req: NextRequest, path: string[]): Promise<NextResponse> {
-  const url = new URL(`${BACKEND_URL}/${path.join("/")}`);
+  const localPreview = supportsLocalGuest(req.nextUrl.hostname);
+  const guestToken = req.headers.get(LOCAL_GUEST_HEADER);
+  const endpoint = guestToken && localPreview ? LOCAL_GUEST_BACKEND : BACKEND_URL;
+  const url = new URL(`${endpoint}/${path.map(encodeURIComponent).join("/")}`);
   url.search = req.nextUrl.search;
 
   const headers: Record<string, string> = {};
@@ -36,7 +40,10 @@ async function proxy(req: NextRequest, path: string[]): Promise<NextResponse> {
   const idem = req.headers.get("idempotency-key");
   if (idem) headers["idempotency-key"] = idem;
 
-  const token = await userAccessToken();
+  const token = guestToken ?? await userAccessToken();
+  if (!token && req.cookies.get(LOCAL_GUEST_COOKIE)?.value === "1") {
+    return NextResponse.json({ detail: "Sign in to access the backend." }, { status: 401 });
+  }
   if (token) {
     headers["authorization"] = `Bearer ${token}`;
   } else if (API_KEY) {
@@ -51,7 +58,7 @@ async function proxy(req: NextRequest, path: string[]): Promise<NextResponse> {
     upstream = await fetch(url, { method: req.method, headers, body, cache: "no-store" });
   } catch {
     return NextResponse.json(
-      { detail: "backend unreachable - check BACKEND_URL / backend status" },
+      { detail: guestToken ? "The local guest backend is unavailable." : "backend unreachable - check BACKEND_URL / backend status" },
       { status: 502 },
     );
   }

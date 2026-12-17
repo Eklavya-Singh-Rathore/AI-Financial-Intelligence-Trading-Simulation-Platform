@@ -29,6 +29,7 @@ import { Avatar, DropdownItem, DropdownMenu, Sheet } from "@/components/ui";
 import { api } from "@/lib/api";
 import { isActive, pageTitle } from "@/lib/nav.mjs";
 import { authConfigured, supabaseBrowser } from "@/lib/supabase";
+import { closeGuestSession, exitGuestWorkspace, isGuestWorkspace, LOCAL_GUEST_COOKIE } from "@/lib/localGuest";
 
 type NavItem = { href: string; label: string; icon: LucideIcon };
 
@@ -215,6 +216,30 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
   const [navOpen, setNavOpen] = useState(false);
+  const [guest, setGuest] = useState(false);
+
+  useEffect(() => {
+    const activeGuest = isGuestWorkspace();
+    setGuest(activeGuest);
+    if (!activeGuest && !window.location.pathname.startsWith("/login") && authConfigured() &&
+      document.cookie.split("; ").includes(`${LOCAL_GUEST_COOKIE}=1`)) {
+      void supabaseBrowser().auth.getSession().then(({ data }) => {
+        if (!data.session && !isGuestWorkspace()) window.location.replace("/login");
+      });
+    }
+    const restartRestoredGuest = (event: PageTransitionEvent) => {
+      if (event.persisted && isGuestWorkspace()) window.location.reload();
+    };
+    const closeGuest = () => {
+      if (isGuestWorkspace()) closeGuestSession();
+    };
+    window.addEventListener("pageshow", restartRestoredGuest);
+    window.addEventListener("pagehide", closeGuest);
+    return () => {
+      window.removeEventListener("pageshow", restartRestoredGuest);
+      window.removeEventListener("pagehide", closeGuest);
+    };
+  }, []);
 
   // Restore the desktop collapse preference after mount (avoids SSR mismatch).
   useEffect(() => {
@@ -264,10 +289,10 @@ export function Shell({ children }: { children: React.ReactNode }) {
             collapsed ? "flex-col" : "justify-between px-1",
           )}
         >
-          <HealthDot compact={collapsed} />
+          {!guest && <HealthDot compact={collapsed} />}
           <div className={clsx("flex items-center gap-1.5", collapsed && "flex-col")}>
             <ThemeToggle />
-            <AccountMenu menuSide="top" />
+            {!guest && <AccountMenu menuSide="top" />}
           </div>
         </div>
       </aside>
@@ -305,13 +330,25 @@ export function Shell({ children }: { children: React.ReactNode }) {
             >
               <Search size={18} />
             </button>
-            <HealthDot compact />
+            {!guest && <HealthDot compact />}
             <ThemeToggle />
-            <AccountMenu />
+            {!guest && <AccountMenu />}
           </div>
         </header>
 
-        <main className="min-w-0 flex-1 p-4 lg:p-6">{children}</main>
+        <main className="min-w-0 flex-1 p-4 lg:p-6">
+          {guest && (
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-surface-2 px-4 py-2 text-sm">
+              <p className="text-ink-2">
+                <strong className="text-ink">Guest workspace.</strong> Stored market prices. Refreshing clears your activity.
+              </p>
+              <button type="button" onClick={exitGuestWorkspace} className="rounded-sm font-medium text-accent hover:underline focus-visible:outline-2 focus-visible:outline-accent">
+                Exit guest mode
+              </button>
+            </div>
+          )}
+          {children}
+        </main>
       </div>
 
       {/* Single command-palette instance (Cmd/Ctrl-K, or the triggers above). */}

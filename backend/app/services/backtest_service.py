@@ -87,7 +87,9 @@ async def run_backtest(
         ):
             raise
         result = await asyncio.to_thread(get_backtester("simple").run, df, config)
-        result.meta["engine_notice"] = "NautilusTrader is unavailable locally. Results use the simple engine."
+        result.meta["engine_notice"] = (
+            "NautilusTrader is unavailable locally. Results use the simple engine."
+        )
 
     actual_start = df.index[0].date()
     actual_end = df.index[-1].date()
