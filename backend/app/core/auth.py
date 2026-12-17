@@ -143,6 +143,13 @@ async def get_auth(request: Request) -> AuthContext:
     authz = request.headers.get("authorization", "")
     if authz.lower().startswith("bearer "):
         token = authz[7:].strip()
+        if token.startswith("fg_"):
+            from app.services.guest_sessions import resolve_workspace
+
+            owner = await resolve_workspace(token)
+            if owner is None:
+                raise HTTPException(status_code=401, detail="Guest workspace expired.")
+            return AuthContext(user_id=owner, role="user", via="guest")
         if not (settings.supabase_url and settings.supabase_anon_key):
             raise HTTPException(status_code=401, detail="user auth not configured")
         if settings.supabase_jwt_secret:

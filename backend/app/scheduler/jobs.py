@@ -249,6 +249,9 @@ def start_scheduler() -> AsyncIOScheduler | None:
         return _scheduler
 
     scheduler = AsyncIOScheduler(timezone="UTC")
+    from app.services.guest_sessions import purge_expired_workspaces
+
+    scheduler.add_job(purge_expired_workspaces, IntervalTrigger(minutes=5), id="guest_workspace_cleanup")
     scheduler.add_job(
         daily_ingest_job,
         CronTrigger(

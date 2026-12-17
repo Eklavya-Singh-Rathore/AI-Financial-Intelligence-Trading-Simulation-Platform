@@ -29,7 +29,7 @@ from app.agents.risk import RiskManager, apply_hard_limits
 from app.agents.trader import Trader
 from app.core import metrics
 from app.core.config import get_settings
-from app.db.base import get_sessionmaker
+from app.db.base import finish_preview_read, get_sessionmaker
 from app.llm.base import LLMClient
 from app.llm.registry import get_llm_client
 from app.ml.base import ForecasterError
@@ -83,7 +83,9 @@ def _latest_indicators(df) -> dict:
     return {k: (None if last.isna()[k] else round(float(last[k]), 3)) for k in values.columns}
 
 
-async def gather_context(session: AsyncSession, instrument: Instrument) -> RunContext:
+async def gather_context(
+    session: AsyncSession, instrument: Instrument, owner_id: uuid.UUID | None
+) -> RunContext:
     settings = get_settings()
     df = await market_data.price_bars_dataframe(session, instrument.id)
     if df.empty:
@@ -138,6 +140,7 @@ async def gather_context(session: AsyncSession, instrument: Instrument) -> RunCo
     # Persisted into the RAG corpus so chat citations grow with every run.
     yprovider = await market_data.get_yfinance_provider(session)
     provider_symbol = await market_data.get_provider_symbol(session, instrument.id, yprovider.id)
+    await finish_preview_read(session)
     headlines = await asyncio.to_thread(
         provider_registry.fetch_news,
         f'"{instrument.display_name}"',
@@ -147,15 +150,18 @@ async def gather_context(session: AsyncSession, instrument: Instrument) -> RunCo
     await news_rag.ingest_headlines(session, instrument.symbol, headlines)
 
     # Memory: similar past conclusions for this symbol.
-    ctx.memory_notes = await _recall_notes(session, instrument.symbol, settings.agent_memory_top_k)
+    ctx.memory_notes = await _recall_notes(session, instrument.symbol, owner_id, settings.agent_memory_top_k)
     return ctx
 
 
-async def _recall_notes(session: AsyncSession, symbol: str, top_k: int) -> list[str]:
+async def _recall_notes(
+    session: AsyncSession, symbol: str, owner_id: uuid.UUID | None, top_k: int
+) -> list[str]:
     """Symbol-scoped memory recall (shared helper in the embeddings service)."""
     return await embeddings.recall_message_notes(
         session,
         f"analysis and trading decision for {symbol}",
+        owner_id=owner_id,
         symbol=symbol,  # no cross-symbol contamination (audit LOW-2)
         top_k=top_k,
     )
@@ -205,7 +211,7 @@ async def _run_pipeline(
     """The agent pipeline proper (wrapped in a timeout by execute_run)."""
     llm = get_llm_client()
     seq = 0
-    ctx = await gather_context(session, instrument)
+    ctx = await gather_context(session, instrument, run.user_id)
 
     # Persist the decision inputs for later explanation (Phase 5): the agents'
     # view of the world at this moment, not whatever the data looks like later.

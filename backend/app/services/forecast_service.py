@@ -11,6 +11,7 @@ import pandas as pd
 import structlog
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.db.base import finish_preview_read
 from app.ml.base import ForecasterError, ForecastResult
 from app.ml.registry import get_forecaster
 from app.models.forecast import Forecast
@@ -64,6 +65,8 @@ async def run_forecast(
     last = pd.to_datetime(df.index[-1])
     target_ts = ohlcv.future_timestamps(last, interval, horizon)
 
+    # Release the history-read transaction while the model loads or runs.
+    await finish_preview_read(session)
     # Model load/inference is CPU-bound; keep it off the event loop (CRIT-2).
     result = await asyncio.to_thread(
         forecaster.forecast, df, horizon, target_timestamps=pd.Series(target_ts)

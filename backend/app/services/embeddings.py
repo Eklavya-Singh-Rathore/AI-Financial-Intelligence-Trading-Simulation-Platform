@@ -159,6 +159,7 @@ async def search_memory(
     source_table: str | None = None,
     symbol: str | None = None,
     top_k: int | None = None,
+    owner_id: uuid.UUID | None = None,
 ) -> list[MemoryHit]:
     """Cosine-distance search over stored embeddings; [] when memory is off.
 
@@ -180,16 +181,17 @@ async def search_memory(
     )
     if source_table:
         stmt = stmt.where(AgentEmbedding.source_table == source_table)
-    if symbol:
-        # Restrict to embeddings whose source message belongs to this symbol.
-        symbol_msg_ids = (
+    if symbol or source_table == "agent_messages":
+        message_ids = (
             select(cast(AgentMessage.id, String))
             .join(AgentRun, AgentRun.id == AgentMessage.run_id)
-            .where(AgentRun.symbol == symbol)
+            .where(AgentRun.user_id == owner_id)
         )
+        if symbol:
+            message_ids = message_ids.where(AgentRun.symbol == symbol)
         stmt = stmt.where(
             AgentEmbedding.source_table == "agent_messages",
-            AgentEmbedding.source_id.in_(symbol_msg_ids),
+            AgentEmbedding.source_id.in_(message_ids),
         )
     stmt = stmt.order_by(distance).limit(top_k)
 
@@ -208,6 +210,7 @@ async def recall_message_notes(
     session: AsyncSession,
     query_text: str,
     *,
+    owner_id: uuid.UUID | None,
     symbol: str | None = None,
     top_k: int | None = None,
 ) -> list[str]:
@@ -217,7 +220,10 @@ async def recall_message_notes(
     (universe-wide). Never raises - memory is best-effort.
     """
     try:
-        hits = await search_memory(session, query_text, symbol=symbol, top_k=top_k)
+        hits = await search_memory(
+            session, query_text, symbol=symbol, top_k=top_k, owner_id=owner_id,
+            source_table="agent_messages",
+        )
     except Exception as exc:  # noqa: BLE001 - memory must never break callers
         log.warning("memory_search_failed", error=str(exc))
         return []
