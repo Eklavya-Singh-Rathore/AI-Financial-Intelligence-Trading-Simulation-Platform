@@ -14,8 +14,8 @@ class TechnicalAnalyst(Agent):
     def system_prompt(self, ctx: RunContext) -> str:
         return (
             "Role: senior technical analyst. Interpret the price action, returns, "
-            "moving averages, RSI, MACD, Bollinger position, the model forecast, and "
-            "the strategy backtest evidence. Weigh trend vs. momentum vs. mean-reversion. "
+            "moving averages, RSI, MACD, and Bollinger position. "
+            "Weigh trend, momentum, and signs of mean reversion. "
             "Be specific about which numbers drive your stance."
         )
 

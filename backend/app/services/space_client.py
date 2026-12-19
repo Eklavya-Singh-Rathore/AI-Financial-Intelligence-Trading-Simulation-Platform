@@ -1,21 +1,4 @@
-"""HTTP client for the remote inference Space (Kronos forecasts + MiniLM embeddings).
-
-Phase 4.5: production runs Kronos and the embedding model on a Hugging Face
-Docker Space instead of in-process (Render's 512 MB free tier cannot hold
-torch). This module is the single reusable client shared by
-``RemoteKronosForecaster`` and ``app.services.embeddings``.
-
-Design mirrors the LLM failover client (``app/llm/registry.py``): synchronous
-httpx (call sites already run in ``asyncio.to_thread``), bounded retries with
-jittered backoff, structured errors, structlog events. A dedicated path
-handles Hugging Face's 503 "Space is waking up" responses by polling until the
-Space is live (free Spaces sleep after ~48h idle and take a minute+ to wake).
-
-Error-message hygiene: ``SpaceClientError`` text can surface in public API
-error details (the forecast route returns ``str(ForecasterError)`` as the 503
-detail), so messages stay generic - never include URLs, headers, tokens or
-response bodies.
-"""
+"""HTTP transport for MiniLM embeddings on the Hugging Face Space."""
 
 from __future__ import annotations
 
@@ -87,22 +70,15 @@ class SpaceClient:
 
     # -- public API ---------------------------------------------------------
 
-    def post_json(
-        self,
-        path: str,
-        payload: dict[str, Any],
-        *,
-        op: str,
-        retry_read_timeout: bool = False,
-    ) -> dict[str, Any]:
-        """POST ``payload`` to ``path`` and return the decoded JSON object."""
+    def embed(self, texts: list[str]) -> dict[str, Any]:
+        """Request normalized embeddings from the Space."""
         return self._request(
-            "POST", path, op=op, json=payload, retry_read_timeout=retry_read_timeout
+            "POST", "/embed", op="embed", json={"texts": texts, "normalize": True}
         )
 
     def health(self) -> dict[str, Any]:
         """GET /health (also used as the keep-warm ping); caches the payload."""
-        data = self._request("GET", "/health", op="health", retry_read_timeout=True)
+        data = self._request("GET", "/health", op="health")
         self.last_health = data
         self.last_health_at = time.time()
         return data
@@ -116,7 +92,6 @@ class SpaceClient:
         *,
         op: str,
         json: dict[str, Any] | None = None,
-        retry_read_timeout: bool = False,
     ) -> dict[str, Any]:
         if not self.base_url:
             raise SpaceClientError(
@@ -138,7 +113,7 @@ class SpaceClient:
                     "inference service is unreachable", kind="connect"
                 ) from exc
             except httpx.TimeoutException as exc:
-                if retry_read_timeout and attempt <= self.max_retries:
+                if attempt <= self.max_retries:
                     self._sleep_backoff(attempt, op=op, reason="timeout")
                     continue
                 raise SpaceClientError(

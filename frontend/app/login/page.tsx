@@ -1,26 +1,14 @@
 "use client";
 
-import {
-  ArrowRight,
-  BarChart3,
-  Bot,
-  Eye,
-  EyeOff,
-  FileText,
-  Github,
-  Lock,
-  Mail,
-  PieChart,
-  TrendingUp,
-  User,
-  X,
-} from "lucide-react";
+import { ArrowRight, Eye, EyeOff, Github, X } from "lucide-react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
-import { Button, Card, CardBody, Input } from "@/components/ui";
-import { cn } from "@/lib/ui";
+import { useEffect, useRef, useState } from "react";
+import { Button, Input } from "@/components/ui";
 import { authConfigured, supabaseBrowser } from "@/lib/supabase";
 import { enterGuestWorkspace, isGuestWorkspace, leaveGuestWorkspace } from "@/lib/localGuest";
+import earthBackground from "./earth-background.webp";
+import styles from "./landing.module.css";
 
 const REPO_URL =
   "https://github.com/Eklavya-Singh-Rathore/AI-Financial-Intelligence-Trading-Simulation-Platform";
@@ -35,99 +23,54 @@ function clearAssistantSession() {
   }
 }
 
-const TONE_CHIP: Record<string, string> = {
-  accent: "bg-accent/10 text-accent",
-  gain: "bg-gain/10 text-gain",
-  "accent-2": "bg-accent-2/10 text-accent-2",
-};
-
-const FEATURES = [
-  {
-    icon: TrendingUp,
-    tone: "accent",
-    title: "Market Forecasting",
-    desc: "High-accuracy, deep-learning based price predictions and trend analysis.",
-  },
-  {
-    icon: Bot,
-    tone: "gain",
-    title: "Agent Simulation",
-    desc: "Backtest and refine algorithmic trading agents in a safe environment.",
-  },
-  {
-    icon: PieChart,
-    tone: "accent-2",
-    title: "Portfolio Optimization",
-    desc: "Real-time risk assessment and automated asset rebalancing.",
-  },
-  {
-    icon: FileText,
-    tone: "accent",
-    title: "Holistic Consensus",
-    desc: "Combine technical, fundamental, and news signals for smarter decisions.",
-  },
-] as const;
-
 export default function LandingPage() {
   const router = useRouter();
   const [authMode, setAuthMode] = useState<"signin" | "signup" | null>(null);
+  const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPw, setShowPw] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [guestEnabled, setGuestEnabled] = useState(false);
-  const [temporaryGuest, setTemporaryGuest] = useState(false);
   const [guestBusy, setGuestBusy] = useState(false);
+  const [guestError, setGuestError] = useState<string | null>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
-    let active = true;
-    fetch("/api/guest")
-      .then((r) => r.json())
-      .then((d) => {
-        if (!active) return;
-        setGuestEnabled(Boolean(d?.enabled));
-        setTemporaryGuest(Boolean(d?.temporary));
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
+    if (new URLSearchParams(window.location.search).get("confirmation") === "failed") {
+      setAuthMode("signin");
+      setNotice("Sign in if you already confirmed your email. If the link expired, sign up again to request a new one.");
+    }
   }, []);
 
-  // Close the auth modal on Escape.
   useEffect(() => {
-    if (!authMode) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setAuthMode(null);
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
+    const el = dialog.current;
+    if (authMode && el && !el.open) el.showModal();
+    if (!authMode && el?.open) el.close();
   }, [authMode]);
 
   const openAuth = (mode: "signin" | "signup") => {
     setError(null);
     setNotice(null);
+    setGuestError(null);
+    setPassword("");
+    setShowPw(false);
     setAuthMode(mode);
   };
 
   const continueAsGuest = async () => {
     setGuestBusy(true);
-    setError(null);
+    setGuestError(null);
     try {
       const res = await fetch("/api/guest", { method: "POST" });
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
         throw new Error(body?.error ?? "guest sign-in failed");
       }
-      if ((await res.json()).temporary) {
-        enterGuestWorkspace();
-        return;
-      }
-      clearAssistantSession();
-      router.push("/");
-      router.refresh();
+      enterGuestWorkspace();
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setGuestError(err instanceof Error ? err.message : String(err));
     } finally {
       setGuestBusy(false);
     }
@@ -138,17 +81,36 @@ export default function LandingPage() {
     setBusy(true);
     setError(null);
     setNotice(null);
-    const supabase = supabaseBrowser();
     try {
+      const supabase = supabaseBrowser();
+      const address = email.trim();
       if (authMode === "signup") {
-        const { data, error } = await supabase.auth.signUp({ email, password });
+        const profileName = username.trim();
+        if (!profileName) {
+          setError("Enter a username.");
+          return;
+        }
+
+        const { data, error } = await supabase.auth.signUp({
+          email: address,
+          password,
+          options: {
+            data: { username: profileName },
+            emailRedirectTo: new URL("/login/confirm", window.location.origin).toString(),
+          },
+        });
         if (error) throw error;
         if (!data.session) {
+          openAuth("signin");
           setNotice("Check your inbox to confirm your email, then sign in.");
           return;
         }
       } else {
-        const { error } = await supabase.auth.signInWithPassword({ email, password });
+        const { error } = await supabase.auth.signInWithPassword({ email: address, password });
+        if (error?.code === "email_not_confirmed") {
+          setError("Confirm your email using the link in your inbox, then try signing in again.");
+          return;
+        }
         if (error) throw error;
       }
       clearAssistantSession();
@@ -156,7 +118,7 @@ export default function LandingPage() {
         leaveGuestWorkspace("/");
         return;
       }
-      router.push("/");
+      router.replace("/");
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -166,219 +128,107 @@ export default function LandingPage() {
   };
 
   return (
-    <div className="relative min-h-screen overflow-hidden">
-      {/* Ambient brand glow */}
-      <div aria-hidden className="pointer-events-none absolute inset-0 -z-10">
-        <div className="absolute left-1/2 top-0 size-[42rem] -translate-x-1/2 rounded-full bg-accent/10 blur-[130px]" />
-        <div className="absolute bottom-0 right-0 size-[30rem] rounded-full bg-accent-2/10 blur-[130px]" />
-      </div>
+    <div className={styles.landing}>
+      <Image src={earthBackground} alt="" fill unoptimized priority className={styles.artwork} />
 
-      {/* Header */}
-      <header className="flex items-center justify-between px-6 py-5">
-        <div className="flex items-center gap-2.5">
-          <span className="grid size-9 place-items-center rounded-xl bg-grad-primary text-on-accent shadow-sm">
-            <BarChart3 size={18} />
-          </span>
-          <div className="leading-tight">
-            <div className="text-sm font-semibold text-ink">FinIntel</div>
-            <div className="text-[11px] text-ink-3">AI Financial Intelligence</div>
-          </div>
-        </div>
+      <header className="relative flex min-h-[4.5rem] items-center justify-between border-b border-white/15 px-[clamp(1.25rem,4.2vw,4rem)]">
+        <span className={styles.wordmark}>FinIntel</span>
         <a
           href={REPO_URL}
+          aria-label="FinIntel on GitHub"
           target="_blank"
-          rel="noreferrer noopener"
-          aria-label="Open the GitHub repository"
-          className="grid size-10 place-items-center rounded-xl border border-line text-ink-2 transition-colors hover:bg-surface-2 hover:text-ink"
+          rel="noreferrer"
+          className="grid size-11 place-items-center rounded-sm text-white hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2"
         >
-          <Github size={18} />
+          <Github size={24} aria-hidden="true" />
         </a>
       </header>
 
-      {/* Hero */}
-      <main className="mx-auto max-w-4xl px-6 pb-20 text-center">
-        <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-line bg-surface-2/60 px-4 py-1.5 text-[11px] font-semibold tracking-[0.12em] text-accent">
-          AI-POWERED · DATA-DRIVEN · ACTIONABLE
-        </div>
-        <h1 className="text-4xl font-bold leading-[1.08] tracking-tight text-ink sm:text-6xl">
-          FinIntel: AI-Powered
-          <br />
-          <span className="text-accent">Financial Intelligence.</span>
+      <section aria-labelledby="landing-title" className={styles.intro}>
+        <h1 id="landing-title" className={styles.title}>
+          <span>Study the market.</span>{" "}
+          <span>Follow the evidence.</span>
         </h1>
-        <p className="mx-auto mt-5 max-w-2xl text-base leading-relaxed text-ink-2 sm:text-lg">
-          Advanced AI agents and multi-model analytics working together to deliver market
-          insights, forecast with precision, and optimize your portfolio — all in one
-          intelligent platform.
+        <p className="mx-auto mt-5 max-w-[52rem] text-base leading-relaxed text-neutral-300 sm:text-xl">
+          Price charts, company financials, and multi-agent research for Indian equities.
         </p>
+        <div className={styles.actions}>
+          <Button variant="outline" className={styles.signIn} onClick={() => openAuth("signin")}>
+            Sign in
+          </Button>
+          <Button className={styles.signUp} onClick={() => openAuth("signup")}>
+            Sign up
+          </Button>
+        </div>
+        <button
+          type="button"
+          onClick={continueAsGuest}
+          disabled={guestBusy}
+          className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-sm px-2 text-base underline underline-offset-4 hover:text-neutral-300 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-60 sm:text-lg"
+        >
+          {guestBusy ? "Opening workspace…" : "Continue as Guest"} <ArrowRight size={17} aria-hidden="true" />
+        </button>
+        {guestError && !authMode && <p role="alert" className="mt-2 text-sm text-loss">{guestError}</p>}
+      </section>
 
-        {/* Feature panel */}
-        <div className="mt-10 grid gap-6 rounded-2xl border border-line bg-surface/40 p-6 sm:grid-cols-2 lg:grid-cols-4">
-          {FEATURES.map((f) => (
-            <div key={f.title} className="text-center">
-              <span
-                className={cn(
-                  "mx-auto mb-3 grid size-12 place-items-center rounded-full",
-                  TONE_CHIP[f.tone],
-                )}
-              >
-                <f.icon size={22} />
+      <dialog ref={dialog} onClose={() => setAuthMode(null)} aria-labelledby="auth-title"
+        onCancel={(event) => { if (busy || guestBusy) event.preventDefault(); }}
+        className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-[26rem] overflow-y-auto border border-line bg-surface p-6 text-ink shadow-lg backdrop:bg-black/35 sm:p-8">
+        <button type="button" aria-label="Close" disabled={busy || guestBusy} onClick={() => setAuthMode(null)}
+          className="absolute right-4 top-4 grid size-9 place-items-center text-ink-2 hover:bg-surface-2">
+          <X size={18} />
+        </button>
+        <h2 id="auth-title" className="pr-9 font-editorial text-4xl">{authMode === "signup" ? "Create your account" : "Welcome back"}</h2>
+        <p className="mt-1 text-sm text-ink-2">
+          {authMode === "signup"
+            ? "Create an account to save your watchlists and research."
+            : "Use your email and password to access your saved watchlists and research."}
+        </p>
+        {!authConfigured() ? (
+          <p role="alert" className="mt-5 text-sm text-loss">Account access is unavailable in this preview.</p>
+        ) : (
+          <form onSubmit={submit} className="mt-6 space-y-4">
+            {authMode === "signup" && (
+              <label className="block text-sm font-medium">
+                Username
+                <Input name="username" required maxLength={40} autoComplete="username" autoCapitalize="none"
+                  value={username} onChange={(event) => setUsername(event.target.value)} className="mt-1 h-10" />
+              </label>
+            )}
+            <label className="block text-sm font-medium">
+              Email
+              <Input name="email" type="email" required autoComplete={authMode === "signup" ? "email" : "username"}
+                value={email} onChange={(event) => setEmail(event.target.value)} className="mt-1 h-10" />
+            </label>
+            <div>
+              <label htmlFor="landing-password" className="block text-sm font-medium">Password</label>
+              <span className="relative mt-1 block">
+                <Input id="landing-password" name="password" type={showPw ? "text" : "password"}
+                  required autoComplete={authMode === "signup" ? "new-password" : "current-password"}
+                  value={password} onChange={(event) => setPassword(event.target.value)} className="h-10 pr-10" />
+                <button type="button" aria-label={showPw ? "Hide password" : "Show password"} onClick={() => setShowPw(!showPw)}
+                  className="absolute inset-y-0 right-0 grid w-10 place-items-center text-ink-3 hover:text-ink">
+                  {showPw ? <EyeOff size={16} /> : <Eye size={16} />}
+                </button>
               </span>
-              <div className="font-semibold text-ink">{f.title}</div>
-              <p className="mt-1 text-sm leading-snug text-ink-3">{f.desc}</p>
             </div>
-          ))}
-        </div>
-
-        {/* CTAs */}
-        <div className="mx-auto mt-10 flex max-w-lg flex-col items-center gap-4">
-          <div className="grid w-full gap-4 sm:grid-cols-2">
-            <div>
-              <Button variant="gradient" className="h-11 w-full" onClick={() => openAuth("signin")}>
-                Sign In <ArrowRight size={16} />
-              </Button>
-              <p className="mt-1.5 text-xs text-ink-3">Access your dashboard</p>
-            </div>
-            <div>
-              <Button variant="outline" className="h-11 w-full" onClick={() => openAuth("signup")}>
-                Sign Up <ArrowRight size={16} />
-              </Button>
-              <p className="mt-1.5 text-xs text-ink-3">Create your account</p>
-            </div>
-          </div>
-
-          {guestEnabled && (
-            <>
-              <div className="flex w-full items-center gap-3 text-[10px] uppercase tracking-wide text-ink-3">
-                <span className="h-px flex-1 bg-line" />
-                or
-                <span className="h-px flex-1 bg-line" />
-              </div>
-              <button
-                type="button"
-                onClick={continueAsGuest}
-                disabled={guestBusy}
-                className="inline-flex items-center gap-1.5 text-sm font-medium text-accent transition-colors hover:text-accent-2 disabled:opacity-60"
-              >
-                <User size={15} /> {guestBusy ? "Starting…" : "Continue as Guest"}
-              </button>
-              <p className="text-xs text-ink-3">
-                {temporaryGuest ? "Explore FinIntel in a workspace that resets on refresh." : "Explore the platform without an account"}
-              </p>
-            </>
-          )}
-
-          {error && !authMode && <p className="text-sm text-loss">{error}</p>}
-        </div>
-      </main>
-
-      {/* Auth modal (inline reveal) */}
-      {authMode && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <button
-            type="button"
-            aria-label="Close"
-            className="absolute inset-0 bg-black/60 backdrop-blur-sm"
-            onClick={() => setAuthMode(null)}
-          />
-          <Card variant="elevated" className="relative z-10 w-full max-w-sm animate-scale-in rounded-2xl">
-            <CardBody className="p-6">
-              <button
-                type="button"
-                aria-label="Close"
-                onClick={() => setAuthMode(null)}
-                className="absolute right-3 top-3 rounded-lg p-1.5 text-ink-3 transition-colors hover:bg-surface-2 hover:text-ink"
-              >
-                <X size={16} />
-              </button>
-              {!authConfigured() ? (
-                <p className="text-sm text-ink-2">
-                  Supabase auth is not configured (NEXT_PUBLIC_SUPABASE_URL /
-                  NEXT_PUBLIC_SUPABASE_ANON_KEY). Local development runs open.
-                </p>
-              ) : (
-                <form onSubmit={submit} className="space-y-4">
-                  <div>
-                    <h2 className="text-lg font-semibold text-ink">
-                      {authMode === "signin" ? "Welcome back" : "Create your account"}
-                    </h2>
-                    <p className="text-sm text-ink-3">
-                      {authMode === "signin"
-                        ? "Sign in to access your dashboard"
-                        : "Start exploring the platform"}
-                    </p>
-                  </div>
-
-                  <label className="block">
-                    <span className="mb-1.5 block text-sm font-medium text-ink-2">Email</span>
-                    <div className="relative">
-                      <Mail size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-3" />
-                      <Input
-                        type="email"
-                        required
-                        autoFocus
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        placeholder="Enter your email"
-                        className="pl-9"
-                      />
-                    </div>
-                  </label>
-
-                  <label className="block">
-                    <span className="mb-1.5 block text-sm font-medium text-ink-2">Password</span>
-                    <div className="relative">
-                      <Lock size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-3" />
-                      <Input
-                        type={showPw ? "text" : "password"}
-                        required
-                        minLength={8}
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                        placeholder="Enter your password"
-                        className="pl-9 pr-9"
-                      />
-                      <button
-                        type="button"
-                        aria-label={showPw ? "Hide password" : "Show password"}
-                        onClick={() => setShowPw((v) => !v)}
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-ink-3 transition-colors hover:text-ink"
-                      >
-                        {showPw ? <EyeOff size={16} /> : <Eye size={16} />}
-                      </button>
-                    </div>
-                  </label>
-
-                  {error && <p className="text-sm text-loss">{error}</p>}
-                  {notice && <p className="text-sm text-gain">{notice}</p>}
-
-                  <Button type="submit" variant="gradient" disabled={busy} className="h-11 w-full">
-                    {busy ? "…" : authMode === "signin" ? "Sign in" : "Sign up"}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => {
-                      setAuthMode(authMode === "signin" ? "signup" : "signin");
-                      setError(null);
-                      setNotice(null);
-                    }}
-                    className="w-full"
-                  >
-                    {authMode === "signin"
-                      ? "No account? Sign up"
-                      : "Have an account? Sign in"}
-                  </Button>
-                </form>
-              )}
-            </CardBody>
-          </Card>
-        </div>
-      )}
-
-      <p className="pb-6 text-center text-xs text-ink-3">
-        Decision-support research only — no real trading.
-      </p>
+            {error && <p role="alert" className="text-sm text-loss">{error}</p>}
+            {notice && <p role="status" className="text-sm text-gain">{notice}</p>}
+            <Button type="submit" disabled={busy || guestBusy} className="h-11 w-full">
+              {busy ? "Please wait…" : authMode === "signup" ? "Create account" : "Sign in"}
+            </Button>
+            <button type="button" disabled={busy || guestBusy} onClick={() => openAuth(authMode === "signup" ? "signin" : "signup")}
+              className="w-full text-center text-sm text-accent underline underline-offset-4">
+              {authMode === "signup" ? "Already have an account? Sign in" : "New to FinIntel? Create an account"}
+            </button>
+          </form>
+        )}
+        <button type="button" disabled={busy || guestBusy} onClick={continueAsGuest}
+          className="mt-3 min-h-10 w-full text-sm text-ink-2 underline underline-offset-4 hover:text-ink disabled:opacity-60">
+          {guestBusy ? "Opening workspace…" : "Continue as Guest"}
+        </button>
+        {guestError && <p role="alert" className="mt-2 text-sm text-loss">{guestError}</p>}
+      </dialog>
     </div>
   );
 }

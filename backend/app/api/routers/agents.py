@@ -67,6 +67,19 @@ _guard = _RunGuard()
 def _public_run(run: AgentRun) -> AgentRunOut:
     """Serialize a run with sanitized error text (audit MED-3)."""
     out = AgentRunOut.model_validate(run)
+    if out.final_decision is not None:
+        # Older runs still have useful research summaries. Map the stored action
+        # to a research stance while keeping archival allocation data private.
+        decision = out.final_decision
+        action = decision.get("action")
+        legacy_stance = {"BUY": "bullish", "SELL": "bearish", "HOLD": "neutral"}
+        out.final_decision = {
+            "stance": decision.get("stance") or (
+                legacy_stance.get(action) if isinstance(action, str) else None
+            ),
+            "summary": decision.get("summary"),
+            "confidence": decision.get("confidence"),
+        }
     if (
         out.error
         and not get_settings().expose_error_details
@@ -225,7 +238,7 @@ async def get_run_explanation(
     auth: Auth,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
-    """Structured explanation of the recommendation (Phase 5, no LLM call)."""
+    """Structured explanation of the research evidence."""
     from app.agents.explain import compose_explanation
 
     run = await _get_run_or_404(session, run_id, auth)

@@ -47,27 +47,27 @@ UNIVERSE = [f"S{i:02d}" for i in range(10)]
 
 
 def test_news_selector_priority_first_then_rotation():
-    chosen = select_news_symbols(UNIVERSE, held={"S05"}, watched={"S09"}, cap=4, day_index=0)
+    chosen = select_news_symbols(UNIVERSE, watched={"S05", "S09"}, cap=4, day_index=0)
     assert chosen[:2] == ["S05", "S09"]  # priority in universe order
     assert len(chosen) == 4
     assert len(set(chosen)) == 4
 
 
 def test_news_selector_rotates_daily():
-    day0 = select_news_symbols(UNIVERSE, set(), set(), cap=3, day_index=0)
-    day1 = select_news_symbols(UNIVERSE, set(), set(), cap=3, day_index=1)
+    day0 = select_news_symbols(UNIVERSE, set(), cap=3, day_index=0)
+    day1 = select_news_symbols(UNIVERSE, set(), cap=3, day_index=1)
     assert day0 != day1
     # Over enough days, every symbol gets coverage.
     seen: set[str] = set()
     for day in range(10):
-        seen.update(select_news_symbols(UNIVERSE, set(), set(), cap=3, day_index=day))
+        seen.update(select_news_symbols(UNIVERSE, set(), cap=3, day_index=day))
     assert seen == set(UNIVERSE)
 
 
 def test_news_selector_cap_and_edges():
-    assert select_news_symbols(UNIVERSE, set(), set(), cap=0, day_index=1) == []
-    everything = select_news_symbols(UNIVERSE, set(UNIVERSE), set(), cap=100, day_index=3)
+    assert select_news_symbols(UNIVERSE, set(), cap=0, day_index=1) == []
+    everything = select_news_symbols(UNIVERSE, set(UNIVERSE), cap=100, day_index=3)
     assert everything == UNIVERSE
     # Priority overflow is truncated at the cap.
-    capped = select_news_symbols(UNIVERSE, set(UNIVERSE), set(), cap=5, day_index=0)
+    capped = select_news_symbols(UNIVERSE, set(UNIVERSE), cap=5, day_index=0)
     assert len(capped) == 5

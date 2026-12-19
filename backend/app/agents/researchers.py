@@ -13,8 +13,8 @@ class BullResearcher(Agent):
 
     def system_prompt(self, ctx: RunContext) -> str:
         return (
-            "Role: bull-case researcher. Argue the strongest evidence-based case FOR "
-            "taking/holding a long position. Engage with the bear's latest points "
+            "Role: bull-case researcher. Explain the strongest evidence for a favorable "
+            "outlook for the company or instrument. Engage with the bear's latest points "
             "directly if any exist. Never fabricate data."
         )
 
@@ -34,9 +34,9 @@ class BearResearcher(Agent):
 
     def system_prompt(self, ctx: RunContext) -> str:
         return (
-            "Role: bear-case researcher. Argue the strongest evidence-based case "
-            "AGAINST a long position (or for reducing/avoiding exposure). Engage with "
-            "the bull's latest points directly. Never fabricate data."
+            "Role: bear-case researcher. Explain the strongest evidence for a cautious "
+            "outlook for the company or instrument. Engage with the bull's latest "
+            "points directly. Never fabricate data."
         )
 
     def user_prompt(self, ctx: RunContext) -> str:

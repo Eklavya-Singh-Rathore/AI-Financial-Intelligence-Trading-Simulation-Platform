@@ -1,6 +1,6 @@
 """Watchlist service (Phase 6): user-curated instrument groups.
 
-Ownership follows the simulation convention: every function is scoped by the
+Every function is scoped by the
 caller's ``user_id`` (None = the service/admin context's own rows), so
 cross-user access is impossible by construction - unknown or foreign ids
 surface as LookupError -> 404 at the router.

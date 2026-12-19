@@ -84,6 +84,7 @@ def _quarterly() -> dict:
         ],
         "rows": {
             "Total Revenue": [150, 140, 130, 120, 110, 100],
+            "Operating Income": [30, 21, 13, 12, 11, 10],
             "Net Income": [30, 20, 20, 20, 20, 20],
             "Basic EPS": [3.0, 2.0, 2.0, 2.0, 2.0, 2.0],
         },
@@ -101,6 +102,9 @@ def test_derive_earnings_growth_math():
     assert latest["revenue_yoy_pct"] == 36.36
     assert latest["net_income_qoq_pct"] == 50.0
     assert latest["net_income_yoy_pct"] == 50.0
+    assert latest["previous_quarter_period"] == "2026-03-31"
+    assert latest["operating_margin_qoq_pp"] == 5.0
+    assert latest["eps_qoq_pct"] == 50.0
     # Oldest quarter has nothing older to compare against.
     oldest = out["quarters"][-1]
     assert oldest["revenue_qoq_pct"] is None
@@ -116,6 +120,28 @@ def test_derive_earnings_handles_gaps_and_zero():
     latest = out["latest"]
     assert latest["revenue_qoq_pct"] is None  # divide-by-zero guarded
     assert latest["net_income_qoq_pct"] is None  # newer is None
+
+
+def test_derive_earnings_uses_matching_quarters_and_percentage_points():
+    data = {
+        "periods": ["2025-12-31", "2025-06-30", "2026-06-30", "Date missing"],
+        "rows": {
+            "Total Revenue": [180, 200, 240, 500],
+            "Operating Income": [18, 20, 36, 100],
+            "Net Income": [18, -10, 12, 100],
+            "Basic EPS": [1.8, -1, 1.2, 10],
+        },
+    }
+    result = derive_earnings(data)
+    assert [q["period"] for q in result["quarters"]] == ["2026-06-30", "2025-12-31", "2025-06-30"]
+    latest = result["latest"]
+    assert latest["prior_year_period"] == "2025-06-30"
+    assert latest["revenue_qoq_pct"] is None
+    assert latest["revenue_yoy_pct"] == 20.0
+    assert latest["operating_margin_pct"] == 15.0
+    assert latest["operating_margin_yoy_pp"] == 5.0
+    assert latest["net_income_yoy_pct"] is None
+    assert latest["eps_yoy_pct"] is None
 
 
 def test_derive_earnings_empty():

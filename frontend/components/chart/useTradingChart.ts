@@ -15,18 +15,14 @@ import {
   LineStyle,
   type LineWidth,
   createChart,
-  createSeriesMarkers,
   type IChartApi,
   type ISeriesApi,
-  type ISeriesMarkersPluginApi,
   type SeriesType,
-  type Time,
 } from "lightweight-charts";
 import { useTheme } from "next-themes";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { ForecastOut, IndicatorPoint, PriceBar } from "@/lib/api";
+import type { IndicatorPoint, PriceBar } from "@/lib/api";
 import { chartColors, toTime, withAlpha } from "@/lib/chart";
-import { tradesToMarkers } from "@/lib/chartMarkers.mjs";
 import { visibleRangeFor } from "@/lib/chartRanges.mjs";
 import { heikinAshi } from "@/lib/heikinAshi.mjs";
 import type { IndColor, IndicatorDef } from "@/lib/indicators";
@@ -41,7 +37,6 @@ export type ChartType =
   | "heikin-ashi";
 
 const CANDLE_LIKE = new Set<ChartType>(["candles", "hollow", "heikin-ashi"]);
-export type TradeMarker = { date: string; side: string; qty: number; price: number };
 
 export type OhlcLegend = {
   date: string;
@@ -58,10 +53,7 @@ type Args = {
   indicators: IndicatorPoint[];
   activeIndicators: IndicatorDef[];
   volume: boolean;
-  forecast: ForecastOut | null;
   chartType: ChartType;
-  trades: TradeMarker[];
-  showMarkers: boolean;
   height?: number;
 };
 
@@ -87,10 +79,7 @@ export function useTradingChart({
   indicators,
   activeIndicators,
   volume,
-  forecast,
   chartType,
-  trades,
-  showMarkers,
   height = 440,
 }: Args) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -99,7 +88,6 @@ export function useTradingChart({
   const mainType = useRef<ChartType | null>(null);
   const indSig = useRef<string | null>(null);
   const levelsDone = useRef<Set<string>>(new Set());
-  const markersApi = useRef<ISeriesMarkersPluginApi<Time> | null>(null);
   const dataRef = useRef({ bars, indicators });
   const { resolvedTheme } = useTheme();
   const [legend, setLegend] = useState<OhlcLegend | null>(null);
@@ -111,10 +99,12 @@ export function useTradingChart({
 
   dataRef.current = { bars, indicators };
 
+  useEffect(() => setLegend(null), [bars]);
+
   // --- create the chart once ------------------------------------------------
   useEffect(() => {
     if (!containerRef.current) return;
-    const c = chartColors();
+    const c = chartColors(containerRef.current);
     const chart = createChart(containerRef.current, {
       height,
       autoSize: true,
@@ -162,15 +152,18 @@ export function useTradingChart({
       mainType.current = null;
       indSig.current = null;
       levelsDone.current.clear();
-      markersApi.current = null;
     };
   }, [height]);
 
   // --- reconcile series against props (no teardown) -------------------------
   useEffect(() => {
     const chart = chartRef.current;
-    if (!chart || bars.length === 0) return;
-    const c = chartColors();
+    if (!chart || !containerRef.current) return;
+    if (bars.length === 0) {
+      for (const entry of series.current.values()) entry.setData([]);
+      return;
+    }
+    const c = chartColors(containerRef.current);
     const S = series.current;
     const colorOf = (name: IndColor) =>
       name === "gain" ? c.gain : name === "loss" ? c.loss : name === "ink3" ? c.ink3 : c.accent;
@@ -190,10 +183,8 @@ export function useTradingChart({
       }
     };
 
-    // Main price series — swap type when chartType changes (markers live on it).
+    // Main price series — swap type when chartType changes.
     if (mainType.current !== chartType) {
-      markersApi.current?.detach();
-      markersApi.current = null;
       drop("main");
       mainType.current = chartType;
     }
@@ -267,33 +258,6 @@ export function useTradingChart({
       drop("volume");
     }
 
-    // Forecast projection (dashed, stitched from the last close).
-    if (forecast && forecast.points.length) {
-      const last = bars[bars.length - 1];
-      if (!S.get("forecast")) {
-        S.set(
-          "forecast",
-          chart.addSeries(LineSeries, {
-            lineStyle: LineStyle.Dashed,
-            lineWidth: 2,
-            priceLineVisible: false,
-            lastValueVisible: true,
-          }),
-        );
-      }
-      S.get("forecast")!.applyOptions({ color: c.accent, title: `${forecast.model_name}` });
-      S.get("forecast")!.setData([
-        { time: toTime(last.date), value: last.close },
-        ...forecast.points.map((p) => ({
-          time: toTime(p.target_time ?? p.target_date),
-          value: p.predicted_close,
-        })),
-      ]);
-    } else {
-      drop("forecast");
-    }
-
-    // --- indicators (generic, catalog-driven) -----------------------------
     // Rebuild all indicator series when the enabled set / pane order changes so
     // pane indices stay gap-free.
     const sig = activeIndicators.map((d) => d.id).join(",");
@@ -387,17 +351,7 @@ export function useTradingChart({
     paneApis[0]?.setStretchFactor(4);
     for (let i = 1; i < paneApis.length; i++) paneApis[i]?.setStretchFactor(1.4);
 
-    // --- trade markers on the price series --------------------------------
-    if (showMarkers && trades.length) {
-      const m = S.get("main");
-      if (m) {
-        if (!markersApi.current) markersApi.current = createSeriesMarkers(m, []);
-        markersApi.current.setMarkers(tradesToMarkers(trades, { gain: c.gain, loss: c.loss }) as never);
-      }
-    } else {
-      markersApi.current?.setMarkers([]);
-    }
-  }, [bars, indicators, activeIndicators, volume, forecast, chartType, trades, showMarkers, resolvedTheme]);
+  }, [bars, indicators, activeIndicators, volume, chartType, resolvedTheme]);
 
   const setRange = useCallback((preset: string) => {
     const chart = chartRef.current;

@@ -42,8 +42,7 @@ app boots with partial config and degrades explicitly).
 
 | Variable | Default | Secret | Where set | Purpose |
 |---|---|---|---|---|
-| `KRONOS_MODE` | `local` | no | Render (`remote`) | `local` = in-process Kronos (needs `[local-ml]` extra) · `remote` = Space `/forecast` |
-| `EMBEDDINGS_MODE` | `local` | no | Render (`remote`) | same switch for MiniLM semantic memory |
+| `EMBEDDINGS_MODE` | `local` | no | Render (`remote`) | local MiniLM or remote Space embeddings |
 | `INFERENCE_SPACE_URL` | *(empty)* | no | Render | Space base URL, e.g. `https://eklavya73-ai-inference-service.hf.space` |
 | `HF_TOKEN` | *(empty)* | **yes** | Render, local (remote mode) | fine-grained token with **read** on the private Space (also lifts Hub rate limits in local mode) |
 | `INFERENCE_SPACE_API_KEY` | *(empty)* | **yes** | Render (only if Space public) | shared secret sent as `X-API-Key`; pairs with Space secret `SPACE_API_KEY` |
@@ -52,17 +51,9 @@ app boots with partial config and degrades explicitly).
 | `INFERENCE_MAX_RETRIES` | `2` | no | rarely | extra attempts for transient failures |
 | `INFERENCE_RETRY_BACKOFF_SECONDS` | `1.5` | no | rarely | backoff base (jittered) |
 | `INFERENCE_WAKE_MAX_WAIT_SECONDS` | `180` | no | rarely | total budget while a slept Space returns 503 |
-| `KRONOS_VARIANT` | `` (auto) | no | local (`base`) | `mini`\|`small`\|`base`; empty = auto by `ENV` (base for dev, small for prod). |
-| `KRONOS_MODEL_ID` | `` (from variant) | no | override only | pin a checkpoint id; overrides the variant (back-compat) |
-| `KRONOS_TOKENIZER_ID` | `` (from variant) | no | override only | pin a tokenizer id; overrides the variant |
-| `KRONOS_MAX_CONTEXT` | `0` (from variant) | no | override only | pin the context window; overrides the variant |
-| `KRONOS_DEVICE` | `cpu` | no | local only | local-mode torch device |
 | `EMBEDDING_MODEL_ID` | `sentence-transformers/all-MiniLM-L6-v2` | no | local/Render + Space | embedding model (must stay 384-d — DB column `vector(384)`) |
 
-**Space-side** (Settings → Variables and secrets): `KRONOS_MODEL_ID`,
-`KRONOS_TOKENIZER_ID`, `EMBEDDING_MODEL_ID`, `KRONOS_MAX_CONTEXT` (variables;
-restart the Space to reload models) and `SPACE_API_KEY` (secret, public-Space
-option only).
+**Space-side** (Settings → Variables and secrets) uses `EMBEDDING_MODEL_ID` and optional `SPACE_API_KEY`.
 
 ## LLM providers
 
@@ -126,10 +117,7 @@ India-only — NSE/BSE-suffixed symbols.
 | `DAILY_INGEST_HOUR` / `DAILY_INGEST_MINUTE` | `13` / `0` | no | rarely | UTC daily ingest time (~post-IST close) |
 | `DEFAULT_HISTORY_DAYS` | `1095` | no | rarely | initial backfill window |
 | `INGEST_PAUSE_SECONDS` | `0.3` | no | rarely | sleep between per-instrument OHLCV fetches — throttles yfinance and smooths Render RAM during large backfills |
-| `DEFAULT_FORECASTER` | `kronos` | no | Render | forecaster when the request omits `model` |
 | `AGENTS_DEBATE_ROUNDS` | `1` | no | rarely | bull/bear debate depth |
-| `MAX_POSITION_PCT` | `10` | no | rarely | coded risk cap (LLMs can only tighten) |
-| `RISK_MAX_DRAWDOWN_VETO_PCT` | `40` | no | rarely | drawdown veto threshold |
 | `ENABLE_AGENT_MEMORY` | `true` | no | Render (`true`) | semantic memory on/off |
 | `AGENT_MEMORY_TOP_K` | `3` | no | rarely | RAG recall depth |
 | `MAX_CONCURRENT_AGENT_RUNS` | `2` | no | Render | run concurrency cap (429 beyond) |
@@ -137,16 +125,15 @@ India-only — NSE/BSE-suffixed symbols.
 | `AGENT_RUN_STALE_MINUTES` | `30` | no | rarely | startup orphan sweep threshold |
 | `MEMORY_TTL_DAYS` | `90` | no | rarely | embedding retention |
 
-## Paper trading / research / evaluation
+## Company research and evaluation
 
 All have safe defaults — no deploy-time action is required.
 
 | Variable | Default | Secret | Where set | Purpose |
 |---|---|---|---|---|
-| `SIM_STARTING_CASH` | `1000000` | no | rarely | paper-portfolio starting cash (INR) for newly created portfolios |
 | `FUNDAMENTALS_TTL_HOURS` | `24` | no | rarely | yfinance fundamentals cache TTL (`instrument_fundamentals`) |
 | `ENABLE_NEWS_INGEST` | `true` | no | Render | daily scheduler job persisting headlines into the news-RAG corpus |
-| `NEWS_INGEST_DAILY_CAP` | `60` | no | rarely | max provider news requests per daily news job — quota guard; the job selects held/watched symbols first, then rotates the rest |
+| `NEWS_INGEST_DAILY_CAP` | `60` | no | rarely | max provider news requests per daily job. The job prioritizes watched symbols and rotates through the rest. |
 | `NEWS_RAG_TOP_K` | `5` | no | rarely | news headlines retrieved per chat message (citations) |
 | `NEWS_RETENTION_DAYS` | `180` | no | rarely | news documents older than this are purged by the ingest job |
 | `LLM_COST_INPUT_PER_1M` | `0.30` | no | rarely | USD per 1M input tokens — cost estimation in `/evaluation/summary` only |

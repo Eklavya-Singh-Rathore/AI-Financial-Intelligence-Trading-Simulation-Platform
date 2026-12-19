@@ -1,18 +1,63 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { MessageSquare, Plus, Send, Trash2 } from "lucide-react";
+import { Plus, Send, Trash2 } from "lucide-react";
+import type { PhrasingContent, Root } from "mdast";
 import { useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import clsx from "clsx";
 import { ContextChips } from "@/components/chat/ContextChips";
 import { Button, EmptyState, Input } from "@/components/ui";
-import { api } from "@/lib/api";
+import { api, type ChatMessage } from "@/lib/api";
+
+function ResearchReply({ message }: { message: ChatMessage }) {
+  const citationId = (number: number) => `source-${message.id}-${number}`;
+  const citations = new Set(message.context?.citations?.map((item) => item.n));
+
+  // Convert citation markers in prose to links, preserving Markdown links and code.
+  function linkCitations() {
+    return (tree: Root) => {
+      function visit(node: Root | Root["children"][number] | PhrasingContent) {
+        if (node.type === "link" || node.type === "linkReference" || !("children" in node)) return;
+        if (node.type === "paragraph" || node.type === "heading" || node.type === "emphasis" || node.type === "strong") {
+          node.children = node.children.flatMap((child): PhrasingContent[] => {
+            if (child.type !== "text") {
+              visit(child);
+              return [child];
+            }
+            const parts: PhrasingContent[] = [];
+            let position = 0;
+            for (const match of child.value.matchAll(/\[(\d+)\]/g)) {
+              const number = Number(match[1]);
+              if (!citations.has(number)) continue;
+              parts.push({ type: "text", value: child.value.slice(position, match.index) });
+              parts.push({ type: "link", url: `#${citationId(number)}`, children: [{ type: "text", value: match[0] }] });
+              position = match.index + match[0].length;
+            }
+            if (!position) return [child];
+            parts.push({ type: "text", value: child.value.slice(position) });
+            return parts;
+          });
+        } else {
+          node.children.forEach(visit);
+        }
+      }
+      visit(tree);
+    };
+  }
+
+  return (
+    <div className="wrap-anywhere [&_a]:underline [&_a]:underline-offset-3 [&_li]:my-0.5 [&_p]:my-2 [&_ul]:my-2 [&_ul]:list-disc [&_ul]:pl-5">
+      <ReactMarkdown remarkPlugins={citations.size ? [linkCitations] : []}>{message.content}</ReactMarkdown>
+      <ContextChips ctx={message.context} citationId={citationId} />
+    </div>
+  );
+}
 
 export default function ChatPage() {
   const qc = useQueryClient();
   const [active, setActive] = useState<string | null>(null);
-  const [draft, setDraft] = useState("");
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
   const bottom = useRef<HTMLDivElement>(null);
 
   const sessions = useQuery({ queryKey: ["chatSessions"], queryFn: api.chatSessions });
@@ -33,122 +78,145 @@ export default function ChatPage() {
     mutationFn: api.deleteChat,
     onSuccess: (_d, id) => {
       qc.invalidateQueries({ queryKey: ["chatSessions"] });
+      setDrafts((current) => {
+        const next = { ...current };
+        delete next[id];
+        return next;
+      });
       if (active === id) setActive(null);
     },
   });
   const send = useMutation({
     mutationFn: ({ id, content }: { id: string; content: string }) => api.sendChat(id, content),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["chatMessages", active] });
+    onSuccess: (_turn, { id }) => {
+      setDrafts((current) => ({ ...current, [id]: "" }));
+      qc.invalidateQueries({ queryKey: ["chatMessages", id] });
       qc.invalidateQueries({ queryKey: ["chatSessions"] });
     },
   });
+  const draft = active ? drafts[active] ?? "" : "";
+  const sendingHere = send.isPending && send.variables.id === active;
+  const replyError = send.variables?.id === active ? send.error : null;
 
   useEffect(() => {
-    bottom.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages.data, send.isPending]);
+    bottom.current?.scrollIntoView({ block: "nearest" });
+  }, [messages.data, sendingHere]);
 
   const submit = () => {
     const content = draft.trim();
     if (!content || !active || send.isPending) return;
-    setDraft("");
     send.mutate({ id: active, content });
   };
 
-  return (
-    <div className="flex flex-col gap-4 md:h-[calc(100vh-6.5rem)] md:flex-row">
-      <aside className="flex max-h-56 w-full shrink-0 flex-col rounded-xl border border-line md:max-h-none md:w-64">
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => createSession.mutate()}
-          className="m-2"
-        >
-          <Plus size={14} /> New chat
-        </Button>
-        <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
-          {sessions.data?.map((s) => (
-            <div
-              key={s.id}
-              className={clsx(
-                "group mb-1 flex cursor-pointer items-center justify-between rounded-md px-2 py-1.5 text-sm",
-                active === s.id ? "bg-accent/10 text-accent" : "text-ink-2 hover:bg-surface-2",
-              )}
-              onClick={() => setActive(s.id)}
-            >
-              <span className="truncate">{s.title}</span>
-              <button
-                aria-label="Delete chat"
-                onClick={(e) => { e.stopPropagation(); deleteSession.mutate(s.id); }}
-                className="hidden text-ink-3 hover:text-loss group-hover:block"
-              >
-                <Trash2 size={13} />
-              </button>
-            </div>
-          ))}
-        </div>
-      </aside>
+  const context = messages.data?.findLast((m) => m.role === "assistant")?.context?.symbols;
+  const activeSession = sessions.data?.find((session) => session.id === active);
 
-      <section className="flex min-h-[24rem] min-w-0 flex-1 flex-col rounded-xl border border-line md:min-h-0">
-        {!active ? (
-          <div className="flex flex-1 items-center justify-center">
-            <EmptyState
-              icon={MessageSquare}
-              title="Start a conversation"
-              description="Ask about any instrument, its forecast, recent news, or a past agent decision."
-            />
+  return (
+    <div className="space-y-5">
+      <header className="page-heading">
+        <div>
+          <h1 className="page-title">Research chat</h1>
+          <p className="mt-2 text-sm text-ink-2">Ask about instruments, recent news, or the evidence behind an agent analysis.</p>
+        </div>
+      </header>
+      <div className="grid min-w-0 gap-4 md:min-h-[36rem] md:grid-cols-[15rem_minmax(0,1fr)]">
+        <aside aria-label="Conversation history" className="flex max-h-56 w-full min-w-0 flex-col border-y border-line md:max-h-none md:border-y-0 md:border-r md:pr-3">
+          <div className="flex items-center justify-between gap-2 border-b border-line p-3">
+          <h2 className="text-sm font-semibold">Conversations</h2>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => createSession.mutate()}
+            disabled={createSession.isPending}
+          >
+            <Plus size={14} /> New chat
+          </Button>
           </div>
-        ) : (
-          <>
-            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
-              {messages.data?.map((m) => (
-                <div key={m.id} className={clsx("flex", m.role === "user" ? "justify-end" : "justify-start")}>
-                  <div
-                    className={clsx(
-                      "max-w-[80%] rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed shadow-xs",
-                      m.role === "user" ? "bg-accent text-on-accent" : "bg-surface-2",
-                    )}
-                  >
-                    {m.role === "assistant" ? (
-                      <div className="prose-sm [&_h1]:text-base [&_h2]:text-sm [&_h3]:text-sm [&_li]:my-0.5 [&_p]:my-1 [&_strong]:font-semibold [&_ul]:my-1 [&_ul]:list-disc [&_ul]:pl-4">
-                        <ReactMarkdown>{m.content}</ReactMarkdown>
-                        <ContextChips ctx={m.context} />
-                      </div>
-                    ) : (
-                      m.content
-                    )}
-                  </div>
-                </div>
-              ))}
-              {send.isPending && (
-                <div className="flex justify-start">
-                  <div className="rounded-lg bg-surface-2 px-3.5 py-2.5 text-sm text-ink-3">thinking…</div>
-                </div>
-              )}
-              {send.error && <p className="text-sm text-loss">{String(send.error)}</p>}
-              <div ref={bottom} />
-            </div>
-            <div className="flex gap-2 border-t border-line p-3">
-              <Input
-                value={draft}
-                onChange={(e) => setDraft(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && submit()}
-                placeholder="How does RELIANCE look this week?"
-                disabled={send.isPending}
-                className="flex-1"
-              />
-              <Button
-                onClick={submit}
-                disabled={send.isPending || !draft.trim()}
-                size="icon"
-                aria-label="Send"
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            {(sessions.error || createSession.error || deleteSession.error) && (
+              <p role="alert" className="p-3 text-xs text-loss">
+                {(sessions.error ?? createSession.error ?? deleteSession.error)?.message}
+              </p>
+            )}
+            {sessions.data?.map((s) => (
+              <div
+                key={s.id}
+                className={clsx(
+                  "flex min-w-0 items-center justify-between border-b border-line text-sm",
+                  active === s.id ? "bg-accent/10 text-accent" : "text-ink-2 hover:bg-surface-2",
+                )}
               >
-                <Send size={15} />
-              </Button>
+                <button type="button" aria-pressed={active === s.id} className="min-w-0 flex-1 truncate px-3 py-3 text-left"
+                  onClick={() => setActive(s.id)}>{s.title}</button>
+                <button
+                  type="button"
+                  aria-label={`Delete chat: ${s.title}`}
+                  onClick={() => deleteSession.mutate(s.id)}
+                  disabled={deleteSession.isPending || (send.isPending && send.variables.id === s.id)}
+                  className="grid size-9 shrink-0 place-items-center text-ink-3 hover:text-loss disabled:opacity-40"
+                >
+                  <Trash2 size={13} />
+                </button>
+              </div>
+            ))}
+          </div>
+        </aside>
+
+        <section aria-label="Conversation" className="flex min-h-[24rem] min-w-0 flex-col border-y border-line md:h-[max(36rem,calc(100dvh-15rem))]">
+          {!active ? (
+            <div className="flex flex-1 items-center justify-center">
+              <EmptyState
+                title="Start a conversation"
+                description="Ask about any instrument, recent news, or a past agent analysis."
+              />
             </div>
-          </>
-        )}
-      </section>
+          ) : (
+            <>
+              <header className="flex flex-wrap items-baseline justify-between gap-2 border-b border-line px-4 py-3">
+                <h2 className="text-sm font-semibold">{activeSession?.title ?? "Conversation"}</h2>
+                {!!context?.length && <p className="text-xs text-ink-2">Latest reply used {context.join(", ")}</p>}
+              </header>
+              <div className="min-h-0 flex-1 divide-y divide-line overflow-y-auto px-4 sm:px-6">
+                {messages.error && <p role="alert" className="text-sm text-loss">{messages.error.message}</p>}
+                {messages.data?.map((m) => (
+                  <article key={m.id} className="grid gap-2 py-4 sm:grid-cols-[5rem_minmax(0,1fr)] sm:gap-4">
+                    <h3 className="text-xs font-semibold text-ink-2">{m.role === "assistant" ? "FinIntel" : "You"}</h3>
+                    <div className="max-w-[70ch] wrap-anywhere text-sm leading-relaxed text-ink">
+                      {m.role === "assistant" ? <ResearchReply message={m} /> : <p className="whitespace-pre-wrap">{m.content}</p>}
+                    </div>
+                  </article>
+                ))}
+                {sendingHere && (
+                  <p role="status" className="py-3 text-sm text-ink-3">Preparing a reply…</p>
+                )}
+                {replyError && <p role="alert" className="py-3 text-sm text-loss">Could not send. {replyError.message}</p>}
+                <div ref={bottom} />
+              </div>
+              <form className="flex gap-2 border-t border-line p-3" onSubmit={(event) => { event.preventDefault(); submit(); }}>
+                <Input
+                  aria-label="Message"
+                  value={draft}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    setDrafts((current) => ({ ...current, [active]: value }));
+                  }}
+                  placeholder="Ask about an instrument…"
+                  readOnly={sendingHere}
+                  className="min-w-0 flex-1"
+                />
+                <Button
+                  type="submit"
+                  disabled={send.isPending || !draft.trim()}
+                  size="icon"
+                  aria-label="Send"
+                >
+                  <Send size={15} />
+                </Button>
+              </form>
+            </>
+          )}
+        </section>
+      </div>
     </div>
   );
 }

@@ -19,9 +19,9 @@ async def evaluation_summary(
     auth: Annotated[AuthContext, Depends(get_auth)],
     session: AsyncSession = Depends(get_session),
 ) -> dict:
-    """Forecast accuracy, agent stats, recommendation success, usage & cost.
+    """Research run status, analyst agreement, usage, and timing.
 
-    Ownership-scoped: regular users are evaluated on their own runs/forecasts;
+    Ownership-scoped: regular users are evaluated on their own runs;
     service/admin see everything.
     """
     return await evaluation.summary(

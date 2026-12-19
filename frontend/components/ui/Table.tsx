@@ -22,7 +22,7 @@ export function Table({
 export function Thead({ className, ...props }: HTMLAttributes<HTMLTableSectionElement>) {
   return (
     <thead
-      className={cn("border-b border-line text-left text-[11px] uppercase tracking-wide text-ink-3", className)}
+      className={cn("border-b border-line text-left text-xs text-ink-2", className)}
       {...props}
     />
   );

@@ -54,26 +54,14 @@ class Settings(BaseSettings):
     db_statement_cache_size: int | None = None
     local_guest_preview: bool = False
 
-    # --- Hugging Face / Kronos ---
+    # --- Hugging Face ---
     hf_token: str | None = None
-    # Model selection is variant-driven (see app/ml/kronos_variants.py).
-    # KRONOS_VARIANT picks mini|small|base; empty = automatic by ENV (base for
-    # local dev, small in production - the free-tier inference budget). The three
-    # fields below are optional low-level overrides (empty/0 = derive from the
-    # variant) kept for back-compat with deployments that pin Hub ids directly.
-    kronos_variant: str = ""
-    kronos_model_id: str = ""
-    kronos_tokenizer_id: str = ""
-    kronos_max_context: int = 0
-    kronos_device: str = "cpu"
-
     # --- Remote inference (Phase 4.5: Hugging Face Space) ---
-    # "local" runs Kronos/MiniLM in-process (dev default); "remote" calls the
-    # inference Space at inference_space_url (POST /forecast, POST /embed).
+    # "local" runs MiniLM in-process (dev default); "remote" calls the
+    # inference Space at inference_space_url (POST /embed).
     # hf_token (above) authenticates against a private Space;
     # inference_space_api_key is an optional shared-secret X-API-Key header
     # (public-Space option). Both may be set together.
-    kronos_mode: str = "local"  # local | remote
     embeddings_mode: str = "local"  # local | remote
     inference_space_url: str = ""
     inference_space_api_key: str = ""
@@ -88,9 +76,6 @@ class Settings(BaseSettings):
     enable_scheduler: bool = True
     daily_ingest_hour: int = 13
     daily_ingest_minute: int = 0
-
-    # --- Forecasting defaults ---
-    default_forecaster: str = "kronos"
 
     # --- LLM providers (Phase 2 agents) ---
     llm_provider: str = "gemini"  # gemini | openai | fake
@@ -122,8 +107,6 @@ class Settings(BaseSettings):
 
     # --- Agents (Phase 2) ---
     agents_debate_rounds: int = 1
-    max_position_pct: float = 10.0
-    risk_max_drawdown_veto_pct: float = 40.0
     enable_agent_memory: bool = True
     embedding_model_id: str = "sentence-transformers/all-MiniLM-L6-v2"
     agent_memory_top_k: int = 3
@@ -134,8 +117,7 @@ class Settings(BaseSettings):
     agent_run_stale_minutes: int = 30  # startup sweep marks older running runs failed
     memory_ttl_days: int = 90  # embeddings older than this are purged
 
-    # --- Paper trading / research / evaluation (Phase 5) ---
-    sim_starting_cash: float = 1_000_000.0  # paper portfolio starting cash (INR)
+    # --- Research and evaluation (Phase 5) ---
     fundamentals_ttl_hours: int = 24  # yfinance fundamentals cache TTL
     enable_news_ingest: bool = True  # daily scheduler job persisting news into RAG
     news_rag_top_k: int = 5  # news headlines retrieved per chat message

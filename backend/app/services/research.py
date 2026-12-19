@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import asyncio
 import math
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import pandas as pd
@@ -49,6 +49,7 @@ _PROFILE_KEYS = (
     "fiftyTwoWeekHigh",
     "fiftyTwoWeekLow",
     "currency",
+    "financialCurrency",
 )
 
 # Statement line items surfaced to the UI (when present), in display order.
@@ -306,42 +307,85 @@ async def _alpha_vantage_profile(provider_symbol: str) -> dict:
     return profile
 
 
-def derive_earnings(income_quarterly: dict) -> dict[str, Any]:
-    """Earnings analysis from the quarterly income statement.
+def derive_earnings(income_quarterly: object) -> dict[str, Any]:
+    """Compare actual reporting periods, including when a quarter is missing."""
+    statement = canonical_statement(income_quarterly)
+    periods = statement["periods"]
+    rows = statement["rows"]
 
-    Series are newest-first (yfinance order); growth is computed QoQ against
-    the next-older quarter and YoY against the quarter four back.
-    """
-    periods: list[str] = income_quarterly.get("periods", [])
-    rows: dict = income_quarterly.get("rows", {})
-    revenue = rows.get("Total Revenue") or []
-    net_income = rows.get("Net Income") or []
-    eps = rows.get("Basic EPS") or []
+    def month(period: str) -> int:
+        return int(period[:4]) * 12 + int(period[5:7])
 
-    def growth(series: list, idx: int, lag: int) -> float | None:
-        if idx + lag >= len(series):
+    def value(line: str, index: int | None) -> float | None:
+        series = rows.get(line)
+        if index is None or not isinstance(series, list) or index >= len(series):
             return None
-        newer, older = series[idx], series[idx + lag]
-        if newer is None or older in (None, 0):
-            return None
-        try:
-            return round((float(newer) / float(older) - 1.0) * 100.0, 2)
-        except (TypeError, ValueError, ZeroDivisionError):
-            return None
+        return _clean_number(series[index])
 
+    def margin(index: int | None) -> float | None:
+        revenue = value("Total Revenue", index)
+        operating = value("Operating Income", index)
+        if revenue and revenue > 0 and operating is not None:
+            return operating / revenue * 100
+        return None
+
+    def growth(line: str, current: int, base: int | None) -> float | None:
+        newer, older = value(line, current), value(line, base)
+        if newer is not None and older and older > 0:
+            return round((newer / older - 1) * 100, 2)
+        return None
+
+    indexed = sorted(
+        ((period, i) for i, period in enumerate(periods)
+         if isinstance(period, str) and _is_reporting_date(period)),
+        reverse=True,
+    )
+    by_month = {month(period): i for period, i in reversed(indexed)}
     quarters = []
-    for i, period in enumerate(periods):
-        quarters.append(
-            {
-                "period": period,
-                "revenue": revenue[i] if i < len(revenue) else None,
-                "net_income": net_income[i] if i < len(net_income) else None,
-                "eps": eps[i] if i < len(eps) else None,
-                "revenue_qoq_pct": growth(revenue, i, 1),
-                "revenue_yoy_pct": growth(revenue, i, 4),
-                "net_income_qoq_pct": growth(net_income, i, 1),
-                "net_income_yoy_pct": growth(net_income, i, 4),
-            }
-        )
-    latest = quarters[0] if quarters else None
-    return {"quarters": quarters, "latest": latest}
+    for period, i in indexed:
+        prev = by_month.get(month(period) - 3)
+        year_ago = by_month.get(month(period) - 12)
+        current_margin, prior_margin, previous_margin = margin(i), margin(year_ago), margin(prev)
+        quarters.append({
+            "period": period,
+            "prior_year_period": periods[year_ago] if year_ago is not None else None,
+            "previous_quarter_period": periods[prev] if prev is not None else None,
+            "revenue": value("Total Revenue", i),
+            "net_income": value("Net Income", i),
+            "eps": value("Basic EPS", i),
+            "operating_margin_pct": (
+                round(current_margin, 2) if current_margin is not None else None
+            ),
+            "operating_margin_yoy_pp": (
+                round(current_margin - prior_margin, 2)
+                if current_margin is not None and prior_margin is not None else None
+            ),
+            "operating_margin_qoq_pp": (
+                round(current_margin - previous_margin, 2)
+                if current_margin is not None and previous_margin is not None else None
+            ),
+            "revenue_qoq_pct": growth("Total Revenue", i, prev),
+            "revenue_yoy_pct": growth("Total Revenue", i, year_ago),
+            "net_income_qoq_pct": growth("Net Income", i, prev),
+            "net_income_yoy_pct": growth("Net Income", i, year_ago),
+            "eps_yoy_pct": growth("Basic EPS", i, year_ago),
+            "eps_qoq_pct": growth("Basic EPS", i, prev),
+        })
+    return {"quarters": quarters, "latest": quarters[0] if quarters else None}
+
+
+def _is_reporting_date(value: str) -> bool:
+    try:
+        return date.fromisoformat(value).isoformat() == value
+    except ValueError:
+        return False
+
+
+def cached_quarter_evidence(statement: object, profile: dict | None) -> dict | None:
+    latest = derive_earnings(statement)["latest"]
+    if latest is None or all(latest[key] is None for key in ("revenue", "net_income", "eps")):
+        return None
+    return {
+        **{key: value for key, value in latest.items() if value is not None},
+        "currency": (profile or {}).get("financialCurrency"),
+    }

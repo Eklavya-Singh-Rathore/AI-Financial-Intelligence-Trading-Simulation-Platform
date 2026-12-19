@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bot, Send, Sparkles } from "lucide-react";
+import { MessageSquare, Send } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
@@ -31,11 +31,11 @@ export function AssistantDock() {
   const symbolMatch = pathname.match(/^\/instruments\/([^/]+)/);
   const symbol = symbolMatch ? decodeURIComponent(symbolMatch[1]) : null;
   const suggestions = symbol
-    ? ["How does it look this week?", "What's the forecast?", "Any recent news?"]
+    ? ["How does it look this week?", "What does recent price action show?", "Any recent news?"]
     : [
         "Summarize the market today",
-        "How are my holdings doing?",
-        "What did the agents decide recently?",
+        "How can I compare two instruments?",
+        "What did the agents conclude recently?",
       ];
 
   const messages = useQuery({
@@ -98,9 +98,9 @@ export function AssistantDock() {
           type="button"
           aria-label="Open AI assistant"
           onClick={openDock}
-          className="fixed bottom-5 right-5 z-40 flex size-12 items-center justify-center rounded-full bg-grad-primary text-on-accent shadow-glow transition hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
+          className="fixed bottom-4 right-4 z-40 flex size-12 items-center justify-center rounded-md bg-accent-fill text-on-accent shadow-sm transition hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
         >
-          <Bot size={20} />
+          <MessageSquare aria-hidden size={19} />
         </button>
       )}
 
@@ -108,11 +108,7 @@ export function AssistantDock() {
         open={open}
         onClose={() => setOpen(false)}
         side="right"
-        title={
-          <span className="flex items-center gap-1.5">
-            <Sparkles size={15} className="text-accent" /> Assistant
-          </span>
-        }
+        title={<span className="font-editorial text-2xl">Research assistant</span>}
       >
         <div className="flex h-full flex-col">
           <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
@@ -128,7 +124,7 @@ export function AssistantDock() {
                   <div className="pt-1">
                     <p className="text-sm text-ink-2">
                       Ask about any instrument{symbol ? ` — you're viewing ${symbol}` : ""}, its
-                      Kronos forecast, recent news, or a recent agent decision.
+                      recent price action, news, or a past agent analysis.
                     </p>
                     <div className="mt-3 flex flex-col gap-1.5">
                       {suggestions.map((s) => (
@@ -152,7 +148,7 @@ export function AssistantDock() {
                     <div
                       className={clsx(
                         "max-w-[85%] rounded-lg px-3 py-2 text-sm leading-relaxed",
-                        m.role === "user" ? "bg-accent text-on-accent" : "bg-surface-2",
+                        m.role === "user" ? "bg-accent-fill text-on-accent" : "bg-surface-2",
                       )}
                     >
                       {m.role === "assistant" ? (
@@ -193,7 +189,7 @@ export function AssistantDock() {
               onClick={() => submit()}
               disabled={!sessionId || send.isPending || !draft.trim()}
               aria-label="Send"
-              className="rounded-md bg-accent px-3 py-2 text-on-accent transition hover:opacity-90 disabled:opacity-50"
+              className="rounded-md bg-accent-fill px-3 py-2 text-on-accent transition hover:brightness-110 disabled:opacity-50"
             >
               <Send size={15} />
             </button>
