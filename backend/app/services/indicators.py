@@ -2,7 +2,7 @@
 
 All functions take/return pandas Series/DataFrame aligned to the price index.
 ``rsi``/``atr``/``adx`` use Wilder's smoothing (the conventional definition).
-``compute_indicators`` is the dispatcher used by the API and forecasting prep;
+``compute_indicators`` is the dispatcher used by the API and research agents;
 it passes whatever OHLCV columns each indicator needs.
 """
 

@@ -66,9 +66,7 @@ def _embed_remote(texts: list[str]) -> list[list[float]] | None:
     from app.services.space_client import get_space_client
 
     try:
-        data = get_space_client().post_json(
-            "/embed", {"texts": texts, "normalize": True}, op="embed", retry_read_timeout=True
-        )
+        data = get_space_client().embed(texts)
         raw = data.get("vectors")
         if not isinstance(raw, list) or len(raw) != len(texts):
             raise ValueError("unexpected vector count")

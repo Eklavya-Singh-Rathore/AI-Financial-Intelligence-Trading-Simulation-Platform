@@ -44,24 +44,10 @@ export type PriceBar = {
 
 export type IndicatorPoint = { date: string; values: Record<string, number | null> };
 
-export type ForecastOut = {
-  symbol: string; model_name: string; horizon: number; interval?: string;
-  points: {
-    step: number; target_date: string; target_time?: string | null; predicted_close: number;
-  }[];
-  meta: Record<string, unknown>;
-};
-
-export type BacktestResult = {
-  strategy_name: string; engine: string; symbol: string;
-  start: string | null; end: string | null;
-  metrics: Record<string, number>; meta: Record<string, unknown>;
-};
-
 export type AgentRun = {
   id: string; symbol: string; status: string; trigger: string;
   llm_provider: string | null; debate_rounds: number;
-  final_decision: Record<string, unknown> | null;
+  final_decision: { stance?: string; confidence?: number; summary?: string } | null;
   token_usage: Record<string, number> | null;
   error: string | null; started_at: string | null; finished_at: string | null;
   created_at: string;
@@ -92,100 +78,11 @@ export type ChatMessage = {
 
 export type ChatTurn = { user_message: ChatMessage; assistant_message: ChatMessage };
 
-// --- Simulation (Phase 5) ----------------------------------------------------
-
-export type SimPosition = {
-  symbol: string; qty: number; avg_cost: number; last_price: number;
-  price_date: string | null; market_value: number; unrealized_pnl: number;
-  allocation_pct: number;
-};
-
-export type SimPortfolio = {
-  portfolio_id: string; name: string; created_at: string;
-  starting_cash: number; cash: number; buying_power: number;
-  holdings_value: number; equity: number; total_pnl: number; total_pnl_pct: number;
-  realized_pnl: number; cash_allocation_pct: number; positions: SimPosition[];
-};
-
-export type SimOrder = {
-  id: string; symbol: string; side: "buy" | "sell";
-  order_type: "market" | "limit" | "stop" | "stop_limit"; qty: number;
-  limit_price: number | null; stop_price: number | null;
-  status: string; source: "manual" | "ai"; agent_run_id: string | null;
-  reason: string | null; created_at: string; filled_at: string | null;
-};
-
-export type SimTrade = {
-  id: string; order_id: string; symbol: string; side: string; qty: number;
-  price: number; value: number; realized_pnl: number | null; created_at: string;
-};
-
-export type SimPerformance = {
-  metrics: Record<string, number | null>;
-  series: { date: string; equity: number; drawdown_pct: number }[];
-  ai_vs_manual: Record<string, {
-    filled_orders: number; closed_trades: number;
-    realized_pnl: number; win_rate: number | null;
-  }>;
-};
-
-export type SimIntelligence = {
-  risk_score: number; portfolio_volatility_pct: number;
-  sector_exposure: { sector: string; value: number; pct: number }[];
-  diversification: { positions: number; hhi: number; effective_positions: number };
-  concentration: { symbol: string; allocation_pct: number; flag: string }[];
-  correlation: { symbols: string[]; matrix: (number | null)[][] };
-  suggestions: string[];
-};
-
-export type OrderCreate = {
-  symbol: string; side: "buy" | "sell"; order_type: "market" | "limit" | "stop" | "stop_limit";
-  qty: number; limit_price?: number; stop_price?: number;
-};
-
-// --- Portfolio analytics (Phase 6) ------------------------------------------
-
-type Unavailable = { available: false; reason: string };
-
-export type RiskAnalytics = { available: true; equity: number; horizon_days: number;
-  annual_vol_pct: number;
-  confidence: Record<string, {
-    historical: { var_pct: number | null; cvar_pct: number | null };
-    parametric: { var_pct: number | null };
-    var_amount: number;
-  }>;
-} | Unavailable;
-
-export type MonteCarloAnalytics = { available: true; equity0: number; horizon_days: number;
-  n_paths: number; prob_loss: number;
-  bands: { day: number; p5: number; p25: number; p50: number; p75: number; p95: number }[];
-  terminal: { median: number; mean: number; p5: number; p95: number };
-} | Unavailable;
-
-export type OptimizationAnalytics = { available: true; assets: string[];
-  frontier: { risk: number; return: number }[];
-  max_sharpe: { weights: { symbol: string; weight: number }[]; return_pct: number; risk_pct: number; sharpe: number };
-  min_vol: { weights: { symbol: string; weight: number }[]; return_pct: number; risk_pct: number };
-  current: { symbol: string; weight: number }[];
-} | Unavailable;
-
 export type EvaluationSummary = {
-  forecast_accuracy: {
-    models: Record<string, { evaluated_points: number; mape_pct: number; bias_pct: number }>;
-    evaluated_points: number;
-  };
   agents: {
     runs_by_status: Record<string, number>;
-    action_mix: Record<string, number>;
-    avg_confidence: number | null;
     stance_agreement_pct: number | null;
     stance_pairs_evaluated: number;
-  };
-  recommendation_success: {
-    evaluated: number;
-    success_rate: number | null;
-    avg_return_pct: number | null;
-    by_action: Record<string, { n: number; avg_return_pct: number }>;
   };
   usage: {
     runs_window: number;
@@ -200,7 +97,6 @@ export type EvaluationSummary = {
 
 export type RunExplanation = {
   run_id: string; symbol: string; status: string; as_of: string | null;
-  decision: Record<string, unknown>;
   why: string[];
   technical: { stance?: string; confidence?: number; report?: string };
   news: {
@@ -212,13 +108,14 @@ export type RunExplanation = {
     bear: { argument?: string; key_points: string[] }[];
   };
   risk: {
-    verdict?: string; adjusted_size_pct?: number; concerns: string[];
-    rationale?: string; limited_by: string[];
+    concerns: string[];
+    rationale?: string;
   };
   indicators: Record<string, number | null>;
   price_summary: Record<string, number | null>;
-  forecast: { model?: string; horizon_days?: number; predicted_closes?: number[] };
-  backtest: { engine?: string; metrics?: Record<string, number> };
+  fundamentals: Record<string, string | number>;
+  quarterly_results?: (Partial<EarningsQuarter> & { period: string; currency?: string | null }) | null;
+  related_filing?: FilingLinks["documents"][number] | null;
   has_snapshot: boolean;
 };
 
@@ -237,6 +134,7 @@ export type FinancialStatement = {
   // fallbacks, pre-normalization caches) — consumers must treat missing as
   // empty, never assume presence.
   data: { periods?: string[]; rows?: Record<string, (number | null)[]> };
+  currency?: string | null;
   fetched_at: string | null; source: string;
 };
 
@@ -244,11 +142,25 @@ export type EarningsQuarter = {
   period: string; revenue: number | null; net_income: number | null; eps: number | null;
   revenue_qoq_pct: number | null; revenue_yoy_pct: number | null;
   net_income_qoq_pct: number | null; net_income_yoy_pct: number | null;
+  prior_year_period?: string | null;
+  previous_quarter_period?: string | null;
+  operating_margin_pct?: number | null;
+  operating_margin_yoy_pp?: number | null;
+  operating_margin_qoq_pp?: number | null;
+  eps_yoy_pct?: number | null;
+  eps_qoq_pct?: number | null;
 };
 
 export type EarningsOut = {
   symbol: string; quarters: EarningsQuarter[]; latest: EarningsQuarter | null;
   fetched_at: string | null; source: string;
+  currency?: string | null;
+};
+
+export type FilingLinks = {
+  documents: { title: string; kind: string; period: string; url: string }[];
+  investor_reports: string | null;
+  exchange_reports: string | null;
 };
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -291,14 +203,6 @@ export const api = {
     request<{ points: IndicatorPoint[] }>(
       `instruments/${encodeURIComponent(symbol)}/indicators?names=${names}${interval ? `&interval=${interval}` : ""}`,
     ),
-  forecast: (symbol: string, model: string, horizon = 5, interval?: string) =>
-    request<ForecastOut>(
-      `instruments/${encodeURIComponent(symbol)}/forecast?horizon=${horizon}&model=${model}` +
-        `&persist=false${interval ? `&interval=${interval}` : ""}`,
-    ),
-  backtest: (body: {
-    symbol: string; engine: string; params: { fast: number; slow: number };
-  }) => request<BacktestResult>("backtest", { method: "POST", body: JSON.stringify(body) }),
   ingest: () =>
     request<{ status: string }>("ingest/run", {
       method: "POST",
@@ -311,31 +215,6 @@ export const api = {
   evaluationSummary: () => request<EvaluationSummary>("evaluation/summary"),
   startRun: (symbol: string) =>
     request<AgentRun>("agents/run", { method: "POST", body: JSON.stringify({ symbol }) }),
-  simPortfolio: () => request<SimPortfolio>("simulation/portfolio"),
-  simPlaceOrder: (body: OrderCreate) =>
-    request<SimOrder>("simulation/orders", { method: "POST", body: JSON.stringify(body) }),
-  simOrders: (status?: string) =>
-    request<SimOrder[]>(`simulation/orders${status ? `?status=${status}` : ""}`),
-  simCancelOrder: (id: string) =>
-    request<SimOrder>(`simulation/orders/${id}`, { method: "DELETE" }),
-  simAcceptOrder: (id: string) =>
-    request<SimOrder>(`simulation/orders/${id}/accept`, { method: "POST" }),
-  simRejectOrder: (id: string) =>
-    request<SimOrder>(`simulation/orders/${id}/reject`, { method: "POST" }),
-  simTrades: () => request<SimTrade[]>("simulation/trades"),
-  simPerformance: () => request<SimPerformance>("simulation/performance"),
-  simIntelligence: () => request<SimIntelligence>("simulation/intelligence"),
-  simAnalyticsRisk: (horizonDays = 1) =>
-    request<RiskAnalytics>(`simulation/analytics/risk?horizon_days=${horizonDays}`),
-  simAnalyticsMonteCarlo: (horizonDays = 252) =>
-    request<MonteCarloAnalytics>(`simulation/analytics/montecarlo?horizon_days=${horizonDays}`),
-  simAnalyticsOptimization: () =>
-    request<OptimizationAnalytics>("simulation/analytics/optimization"),
-  simPropose: (agentRunId: string) =>
-    request<SimOrder>("simulation/proposals", {
-      method: "POST",
-      body: JSON.stringify({ agent_run_id: agentRunId }),
-    }),
   marketSearch: (q: string) =>
     request<{ results: MarketSearchResult[] }>(`market/search?q=${encodeURIComponent(q)}`),
   marketTrack: (symbol: string) =>
@@ -370,6 +249,8 @@ export const api = {
     ),
   earnings: (symbol: string) =>
     request<EarningsOut>(`instruments/${encodeURIComponent(symbol)}/earnings`),
+  filings: (symbol: string) =>
+    request<FilingLinks>(`instruments/${encodeURIComponent(symbol)}/filings`),
   chatSessions: () => request<ChatSession[]>("chat/sessions"),
   createChat: () => request<ChatSession>("chat/sessions", { method: "POST" }),
   deleteChat: (id: string) => request<void>(`chat/sessions/${id}`, { method: "DELETE" }),

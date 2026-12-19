@@ -1,4 +1,4 @@
-"""Instrument, price, indicator, and forecast endpoints."""
+"""Instrument, price, indicator, and research endpoints."""
 
 from __future__ import annotations
 
@@ -11,8 +11,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import AuthContext, get_auth
 from app.db.base import get_session
-from app.ml.base import ForecasterError
-from app.schemas.forecast import ForecastOut, ForecastPoint
 from app.schemas.market import (
     IndicatorPoint,
     IndicatorSeriesOut,
@@ -22,7 +20,7 @@ from app.schemas.market import (
     PriceSeriesOut,
     UniverseSummaryOut,
 )
-from app.services import forecast_service, market_data, ohlcv, research, watchlists
+from app.services import market_data, ohlcv, research, watchlists
 from app.services.indicators import SUPPORTED_INDICATORS, compute_indicators
 
 router = APIRouter(prefix="/instruments", tags=["instruments"])
@@ -163,56 +161,6 @@ async def get_indicators(
     )
 
 
-@router.get("/{symbol}/forecast", response_model=ForecastOut)
-async def get_forecast(
-    symbol: str,
-    auth: Annotated[AuthContext, Depends(get_auth)],
-    horizon: int = Query(default=5, ge=1, le=60),
-    interval: str = Query(default="1D", description="bar grain: 1m..1H, 1D, 1W, 1M"),
-    model: str | None = Query(default=None, description="'kronos' or 'baseline'"),
-    persist: bool = Query(default=True),
-    session: AsyncSession = Depends(get_session),
-) -> ForecastOut:
-    try:
-        run = await forecast_service.run_forecast(
-            session,
-            symbol.upper(),
-            horizon,
-            interval=interval,
-            model_name=model,
-            persist=persist,
-            user_id=auth.user_id,
-        )
-    except LookupError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    except ForecasterError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
-
-    points = [
-        ForecastPoint(
-            step=i + 1,
-            target_date=run.target_dates[i],
-            target_time=(
-                run.target_ts[i].strftime("%Y-%m-%dT%H:%M:%S")
-                if run.intraday and i < len(run.target_ts)
-                else None
-            ),
-            predicted_close=run.result.predictions[i],
-        )
-        for i in range(len(run.result.predictions))
-    ]
-    return ForecastOut(
-        symbol=run.instrument.symbol,
-        model_name=run.result.model_name,
-        horizon=run.result.horizon,
-        interval=run.interval,
-        points=points,
-        meta=run.result.meta,
-    )
-
-
 # --- Financial research (Phase 5) -------------------------------------------
 
 
@@ -259,8 +207,28 @@ async def get_financials(
         "period": period,
         "statement": statement,
         "data": stmt,
+        "currency": data["profile"].get("financialCurrency"),
         "fetched_at": data["fetched_at"],
         "source": data["source"],
+    }
+
+
+@router.get("/{symbol}/filings")
+async def get_filings(
+    symbol: str,
+    auth: Annotated[AuthContext, Depends(get_auth)],
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    from app.catalog.filings import EXCHANGE_REPORTS, FILINGS, INVESTOR_REPORTS
+
+    symbol = symbol.upper()
+    instrument = await market_data.get_instrument_by_symbol(session, symbol)
+    if instrument is None:
+        raise HTTPException(status_code=404, detail="Instrument not found")
+    return {
+        "documents": FILINGS.get(symbol, []),
+        "investor_reports": INVESTOR_REPORTS.get(symbol),
+        "exchange_reports": EXCHANGE_REPORTS if instrument.instrument_type == "equity" else None,
     }
 
 
@@ -279,6 +247,7 @@ async def get_earnings(
     return {
         "symbol": symbol.upper(),
         **analysis,
+        "currency": data["profile"].get("financialCurrency"),
         "fetched_at": data["fetched_at"],
         "source": data["source"],
     }

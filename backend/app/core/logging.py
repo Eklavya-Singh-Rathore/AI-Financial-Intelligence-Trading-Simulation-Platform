@@ -17,6 +17,8 @@ def configure_logging(log_level: str = "INFO", *, json_logs: bool = True) -> Non
     level = getattr(logging, log_level.upper(), logging.INFO)
 
     logging.basicConfig(format="%(message)s", stream=sys.stdout, level=level)
+    # HTTPX's request logs include query strings, which can contain provider keys.
+    logging.getLogger("httpx").setLevel(max(level, logging.WARNING))
 
     shared_processors: list[structlog.typing.Processor] = [
         structlog.contextvars.merge_contextvars,

@@ -1,10 +1,8 @@
 # Inference Space deployment — Hugging Face
 
 `ai-inference-service` is a **private Gradio-SDK Space on ZeroGPU hardware**
-that serves the ML models the Render backend no longer runs in-process:
+that serves MiniLM sentence embeddings for the Render backend.
 
-- **`POST /forecast`** — the official **Kronos** K-line model
-  (`NeoQuasar/Kronos-small` + `NeoQuasar/Kronos-Tokenizer-base`, MIT)
 - **`POST /embed`** — **MiniLM** sentence embeddings
   (`sentence-transformers/all-MiniLM-L6-v2`, 384-d, normalized)
 - **`GET /health`** — open liveness/model status (doubles as the keep-warm ping)
@@ -15,8 +13,7 @@ that serves the ML models the Render backend no longer runs in-process:
 > available to free accounts. The REST routes are attached to gradio's own
 > FastAPI server at launch (the ZeroGPU harness owns the port until
 > `launch()` runs), so the REST contract is identical to the original Docker
-> design — the backend's `space_client` is packaging-agnostic. **All inference
-> runs on CPU** (Kronos-small is 24.7M params), so backend traffic consumes
+> design. **Embedding inference runs on CPU**, so backend traffic consumes
 > **no GPU quota**; only the UI smoke-test button touches the GPU slice.
 >
 > If the owner ever subscribes to PRO, the repo history contains the original
@@ -25,13 +22,7 @@ that serves the ML models the Render backend no longer runs in-process:
 Source of truth: [`infrastructure/hf-space/`](../infrastructure/hf-space/) in
 this repo. Deploying = pushing those files to the Space repo. Weights are
 **never** stored in the Space repo: they download from the Hub into the
-container cache on cold start (~350 MB → cold boots take ~1–2 min extra; the
-keep-warm ping makes this rare).
-
-`kronos_src/` inside the Space is a byte-identical copy of
-`backend/app/ml/kronos_src/` (the vendored official implementation, MIT +
-NOTICE). CI's drift check keeps the two copies in sync — always edit the
-backend copy and re-copy.
+container cache on cold start. The keep-warm ping reduces cold starts.
 
 ## Creating / updating the Space
 
@@ -77,10 +68,7 @@ HF token.
 
 | Name | Kind | Default | Notes |
 |---|---|---|---|
-| `KRONOS_MODEL_ID` | variable | `NeoQuasar/Kronos-small` | forecast model (restart to reload) |
-| `KRONOS_TOKENIZER_ID` | variable | `NeoQuasar/Kronos-Tokenizer-base` | 〃 |
 | `EMBEDDING_MODEL_ID` | variable | `sentence-transformers/all-MiniLM-L6-v2` | must stay 384-d (DB column `vector(384)`) |
-| `KRONOS_MAX_CONTEXT` | variable | `512` | matches the checkpoint |
 | `SPACE_API_KEY` | secret | unset | only for the public-Space option |
 
 No secrets are required for the private deployment — the models are public
@@ -93,15 +81,11 @@ SPACE=https://eklavya73-ai-inference-service.hf.space
 AUTH="Authorization: Bearer $HF_TOKEN"        # omit if the Space is public
 
 curl -s -H "$AUTH" $SPACE/health
-# {"status":"ok","kronos_loaded":true,"embedding_loaded":true,...}
+# {"status":"ok","embedding_loaded":true,...}
 
 curl -s -H "$AUTH" -X POST $SPACE/embed -H "Content-Type: application/json" \
   -d '{"texts":["hello market","prices rising"]}'
 # {"vectors":[[...384 floats...],[...]],"dim":384,...}
-
-curl -s -H "$AUTH" -X POST $SPACE/forecast -H "Content-Type: application/json" \
-  -d @sample_forecast_payload.json
-# {"predictions":[...5 floats...],"model_id":"NeoQuasar/Kronos-small",...}
 
 curl -s -o /dev/null -w "%{http_code}\n" $SPACE/health   # without token: 401 (private)
 ```
@@ -115,15 +99,13 @@ download). Two layers handle this:
 - the backend scheduler pings `/health` every 6 h (`space_keepalive` job), so
   in steady state the Space never sleeps;
 - the backend's Space client treats 503 as "waking" and polls for up to
-  `INFERENCE_WAKE_MAX_WAIT_SECONDS` (default 180 s) before failing cleanly
-  (API 503 → agent runs fall back to the baseline forecaster).
+  `INFERENCE_WAKE_MAX_WAIT_SECONDS` (default 180 s). If the Space stays
+  unavailable, research and chat proceed without semantic memory.
 
 ## Upgrade / rollback
 
-- **Code change:** edit `infrastructure/hf-space/` in the repo (kronos_src via
-  the backend copy), push to the Space → automatic rebuild/restart.
-- **Model change:** update the Space variables and restart; update the
-  backend's `KRONOS_MODEL_ID`/`KRONOS_TOKENIZER_ID` to keep metadata truthful.
+- **Code change** — Edit `infrastructure/hf-space/` and upload it to the Space to rebuild.
+- **Model change** — Keep the Space and backend `EMBEDDING_MODEL_ID` values aligned.
 - **Rollback:** revert the commit on the Space repo (it's plain git).
 - **ZeroGPU quota note:** backend endpoints are CPU-only and consume none;
   the `/ui` smoke button consumes a few GPU-seconds per click.

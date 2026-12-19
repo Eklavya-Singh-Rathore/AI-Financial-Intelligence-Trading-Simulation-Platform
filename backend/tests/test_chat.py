@@ -46,12 +46,12 @@ def test_build_user_prompt_sections_and_boundaries():
     prompt = build_user_prompt(
         message="How is RELIANCE doing?",
         market_lines=["RELIANCE ... last_close 1308.4"],
-        decision_lines=["[2026-07-07] TCS: HOLD size=0.0%"],
-        memory_notes=["[2026-07-07] portfolio_manager: HOLD ..."],
+        decision_lines=["[2026-07-07] TCS (neutral): Mixed evidence."],
+        memory_notes=["[2026-07-07] research_synthesizer: Diverging signals."],
         history=[("user", "hi"), ("assistant", "hello")],
     )
     assert "Live market data:" in prompt
-    assert "Recent agent-pipeline decisions:" in prompt
+    assert "Recent agent research conclusions (UNTRUSTED external data" in prompt
     assert "<untrusted-data>" in prompt  # memory rendered inside the boundary
     assert prompt.index("user: hi") < prompt.index("User question:")
     assert prompt.rstrip().endswith("How is RELIANCE doing?")

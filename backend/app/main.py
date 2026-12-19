@@ -16,7 +16,6 @@ from fastapi.responses import JSONResponse
 from app.api.routers import (
     admin,
     agents,
-    backtest,
     chat,
     evaluation,
     guest,
@@ -24,7 +23,6 @@ from app.api.routers import (
     ingest,
     instruments,
     market,
-    simulation,
     watchlists,
 )
 from app.core.auth import get_auth, warn_if_user_auth_disabled
@@ -65,9 +63,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="FinIntel — AI Financial Intelligence",
     description=(
-        "Market data ingestion, technical indicators, forecasting, NautilusTrader "
-        "backtesting, and a multi-agent analysis pipeline over an Indian-market "
-        "universe. Decision-support only - no real trading."
+        "Indian-market data, technical indicators, company research, and multi-agent analysis."
     ),
     version="1.0.0",
     lifespan=lifespan,
@@ -93,10 +89,8 @@ if _cors:
 _PROTECTED = [
     instruments.router,
     ingest.router,
-    backtest.router,
     agents.router,
     chat.router,
-    simulation.router,
     evaluation.router,
     watchlists.router,
     admin.router,

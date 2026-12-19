@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 import httpx
 import pytest
 from app.services.space_client import SpaceClient, SpaceClientError
@@ -41,27 +43,29 @@ def make_client(handler, **kwargs) -> SpaceClient:
     return SpaceClient(transport=httpx.MockTransport(handler), **defaults)
 
 
-def test_post_json_happy_path_sends_both_auth_headers(clock):
+def test_embed_sends_both_auth_headers_and_normalizes_vectors(clock):
     seen = {}
 
     def handler(request: httpx.Request) -> httpx.Response:
         seen["auth"] = request.headers.get("authorization")
         seen["key"] = request.headers.get("x-api-key")
         seen["url"] = str(request.url)
+        seen["payload"] = json.loads(request.content)
         return httpx.Response(200, json={"ok": 1})
 
     client = make_client(handler, hf_token="tok123", api_key="sek456")
-    data = client.post_json("/forecast", {"a": 1}, op="forecast")
+    data = client.embed(["market data"])
     assert data == {"ok": 1}
     assert seen["auth"] == "Bearer tok123"
     assert seen["key"] == "sek456"
-    assert seen["url"] == "https://space.example/forecast"
+    assert seen["url"] == "https://space.example/embed"
+    assert seen["payload"] == {"texts": ["market data"], "normalize": True}
 
 
 def test_missing_base_url_fails_without_request():
     client = SpaceClient(base_url="", transport=httpx.MockTransport(lambda r: httpx.Response(200)))
     with pytest.raises(SpaceClientError) as exc_info:
-        client.post_json("/embed", {}, op="embed")
+        client.embed(["market data"])
     assert exc_info.value.kind == "http"
 
 
@@ -75,7 +79,7 @@ def test_wake_503_then_success(clock):
         return httpx.Response(200, json={"ok": True})
 
     client = make_client(handler, wake_max_wait=60.0)
-    assert client.post_json("/forecast", {}, op="forecast") == {"ok": True}
+    assert client.embed(["market data"]) == {"ok": True}
     assert calls["n"] == 3
 
 
@@ -85,7 +89,7 @@ def test_wake_budget_exhausted_raises_waking(clock):
 
     client = make_client(handler, wake_max_wait=12.0)
     with pytest.raises(SpaceClientError) as exc_info:
-        client.post_json("/forecast", {}, op="forecast")
+        client.embed(["market data"])
     assert exc_info.value.kind == "waking"
     assert exc_info.value.status_code == 503
 
@@ -99,7 +103,7 @@ def test_connect_error_retries_then_fails(clock):
 
     client = make_client(handler, max_retries=2)
     with pytest.raises(SpaceClientError) as exc_info:
-        client.post_json("/embed", {}, op="embed")
+        client.embed(["market data"])
     assert exc_info.value.kind == "connect"
     assert calls["n"] == 3  # first attempt + 2 retries
 
@@ -114,7 +118,7 @@ def test_connect_error_then_success(clock):
         return httpx.Response(200, json={"ok": 1})
 
     client = make_client(handler)
-    assert client.post_json("/embed", {}, op="embed") == {"ok": 1}
+    assert client.embed(["market data"]) == {"ok": 1}
 
 
 def test_connect_timeout_retried_like_connect_error(clock):
@@ -128,12 +132,11 @@ def test_connect_timeout_retried_like_connect_error(clock):
         return httpx.Response(200, json={"ok": 1})
 
     client = make_client(handler)
-    # retry_read_timeout=False - a connect timeout must still retry
-    assert client.post_json("/forecast", {}, op="forecast") == {"ok": 1}
+    assert client.embed(["market data"]) == {"ok": 1}
     assert calls["n"] == 2
 
 
-def test_read_timeout_not_retried_by_default(clock):
+def test_read_timeout_raises_after_retries(clock):
     calls = {"n": 0}
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -142,12 +145,12 @@ def test_read_timeout_not_retried_by_default(clock):
 
     client = make_client(handler)
     with pytest.raises(SpaceClientError) as exc_info:
-        client.post_json("/forecast", {}, op="forecast")
+        client.embed(["market data"])
     assert exc_info.value.kind == "timeout"
-    assert calls["n"] == 1  # forecast attempts are expensive; no auto-retry
+    assert calls["n"] == 3
 
 
-def test_read_timeout_retried_when_opted_in(clock):
+def test_read_timeout_retried_then_success(clock):
     calls = {"n": 0}
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -157,7 +160,7 @@ def test_read_timeout_retried_when_opted_in(clock):
         return httpx.Response(200, json={"ok": 1})
 
     client = make_client(handler)
-    assert client.post_json("/embed", {}, op="embed", retry_read_timeout=True) == {"ok": 1}
+    assert client.embed(["market data"]) == {"ok": 1}
     assert calls["n"] == 2
 
 
@@ -171,7 +174,7 @@ def test_502_retried_then_success(clock):
         return httpx.Response(200, json={"ok": 1})
 
     client = make_client(handler)
-    assert client.post_json("/embed", {}, op="embed") == {"ok": 1}
+    assert client.embed(["market data"]) == {"ok": 1}
 
 
 def test_401_is_auth_error_no_retry(clock):
@@ -183,7 +186,7 @@ def test_401_is_auth_error_no_retry(clock):
 
     client = make_client(handler)
     with pytest.raises(SpaceClientError) as exc_info:
-        client.post_json("/forecast", {}, op="forecast")
+        client.embed(["market data"])
     assert exc_info.value.kind == "auth"
     assert calls["n"] == 1
 
@@ -191,7 +194,7 @@ def test_401_is_auth_error_no_retry(clock):
 def test_422_is_http_error(clock):
     client = make_client(lambda r: httpx.Response(422, json={"detail": "bad"}))
     with pytest.raises(SpaceClientError) as exc_info:
-        client.post_json("/forecast", {}, op="forecast")
+        client.embed(["market data"])
     assert exc_info.value.kind == "http"
     assert exc_info.value.status_code == 422
 
@@ -199,14 +202,14 @@ def test_422_is_http_error(clock):
 def test_non_json_body_is_bad_response(clock):
     client = make_client(lambda r: httpx.Response(200, text="<html>hi</html>"))
     with pytest.raises(SpaceClientError) as exc_info:
-        client.post_json("/forecast", {}, op="forecast")
+        client.embed(["market data"])
     assert exc_info.value.kind == "bad_response"
 
 
 def test_json_array_body_is_bad_response(clock):
     client = make_client(lambda r: httpx.Response(200, json=[1, 2]))
     with pytest.raises(SpaceClientError) as exc_info:
-        client.post_json("/forecast", {}, op="forecast")
+        client.embed(["market data"])
     assert exc_info.value.kind == "bad_response"
 
 
@@ -225,7 +228,7 @@ def test_error_messages_never_leak_credentials(clock):
             handler, hf_token=secret_token, api_key=secret_key, wake_max_wait=0.0
         )
         with pytest.raises(SpaceClientError) as exc_info:
-            client.post_json("/forecast", {}, op="forecast")
+            client.embed(["market data"])
         message = str(exc_info.value)
         assert secret_token not in message
         assert secret_key not in message
@@ -246,7 +249,7 @@ def test_health_calls_get(clock):
 
 
 def test_health_caches_last_payload(clock):
-    payload = {"status": "ok", "kronos_model_id": "NeoQuasar/Kronos-small"}
+    payload = {"status": "ok", "embedding_model_id": "all-MiniLM-L6-v2"}
     client = make_client(lambda r: httpx.Response(200, json=payload))
     assert client.last_health is None
     client.health()

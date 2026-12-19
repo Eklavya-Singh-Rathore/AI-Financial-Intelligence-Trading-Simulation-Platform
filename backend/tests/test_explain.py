@@ -18,19 +18,13 @@ def _run(**overrides) -> SimpleNamespace:
         "symbol": "TCS",
         "status": "completed",
         "final_decision": {
-            "action": "BUY",
-            "size_pct": 5.0,
             "confidence": 0.7,
-            "summary": "Momentum supports entry.",
-            "risk_verdict": "approve",
-            "limited_by": ["risk_adjusted_size"],
+            "summary": "Positive price momentum.",
         },
         "context_snapshot": {
             "as_of": "2026-07-16",
             "price_summary": {"last_close": 4100.0},
             "indicators": {"rsi": 61.2, "sma": 4050.1},
-            "forecast": {"model": "kronos", "horizon_days": 5, "predicted_closes": [4120.0]},
-            "backtest": {"engine": "nautilus", "metrics": {"sharpe": 1.1}},
             "headlines": ["[2026-07-15] (Mint) TCS wins deal"],
         },
     }
@@ -44,12 +38,8 @@ MESSAGES = [
                              "confidence": 0.6}),
     _msg(3, "bull_researcher", {"argument": "Buy it.", "key_points": ["momentum"]}),
     _msg(4, "bear_researcher", {"argument": "Too hot.", "key_points": ["valuation"]}),
-    _msg(5, "trader", {"action": "BUY", "size_pct": 8.0, "time_horizon_days": 20,
-                       "rationale": "Trend plus news."}),
-    _msg(6, "risk_manager", {"verdict": "approve", "adjusted_size_pct": 5.0,
-                             "concerns": ["concentration"], "rationale": "Size trimmed."}),
-    _msg(7, "portfolio_manager", {"action": "BUY", "size_pct": 5.0, "confidence": 0.7,
-                                  "summary": "Momentum supports entry."}),
+    _msg(5, "risk_manager", {"concerns": ["valuation"], "rationale": "Growth may be priced in."}),
+
 ]
 
 
@@ -57,19 +47,13 @@ def test_compose_full_run():
     ex = compose_explanation(_run(), MESSAGES)
     assert ex["symbol"] == "TCS"
     assert ex["as_of"] == "2026-07-16"
-    assert ex["decision"]["action"] == "BUY"
-    # why: decision summary + trader rationale + risk rationale, in that order.
-    assert ex["why"] == ["Momentum supports entry.", "Trend plus news.", "Size trimmed."]
+    assert ex["why"] == ["Positive price momentum.", "Growth may be priced in."]
     assert ex["technical"]["stance"] == "bullish"
     assert ex["news"]["sentiment_score"] == 0.4
     assert ex["news"]["headlines"] == ["[2026-07-15] (Mint) TCS wins deal"]
     assert ex["debate"]["bull"] == [{"argument": "Buy it.", "key_points": ["momentum"]}]
     assert ex["debate"]["bear"][0]["key_points"] == ["valuation"]
-    assert ex["risk"]["verdict"] == "approve"
-    assert ex["risk"]["limited_by"] == ["risk_adjusted_size"]
     assert ex["indicators"]["rsi"] == 61.2
-    assert ex["forecast"]["model"] == "kronos"
-    assert ex["backtest"]["metrics"]["sharpe"] == 1.1
     assert ex["has_snapshot"] is True
 
 
@@ -77,29 +61,36 @@ def test_compose_pre_snapshot_run_degrades():
     ex = compose_explanation(_run(context_snapshot=None), MESSAGES)
     assert ex["has_snapshot"] is False
     assert ex["indicators"] == {}
-    assert ex["forecast"] == {}
     assert ex["news"]["headlines"] == []
     # Message-derived sections still populate.
     assert ex["technical"]["stance"] == "bullish"
-    assert ex["why"][1] == "Trend plus news."
+    assert ex["why"][1] == "Growth may be priced in."
 
 
 def test_compose_empty_run():
     run = _run(final_decision=None, context_snapshot=None, status="failed")
     ex = compose_explanation(run, [])
-    assert ex["decision"] == {}
     assert ex["why"] == []
     assert ex["debate"] == {"bull": [], "bear": []}
     assert ex["risk"]["concerns"] == []
 
 
-def test_compose_multi_round_debate_keeps_all_and_latest_wins():
+def test_compose_multi_round_debate_keeps_all():
     messages = MESSAGES + [
         _msg(8, "bull_researcher", {"argument": "Round 2 bull.", "key_points": []}),
-        _msg(9, "trader", {"action": "BUY", "size_pct": 6.0, "time_horizon_days": 20,
-                           "rationale": "Updated view."}),
     ]
     ex = compose_explanation(_run(), messages)
     assert len(ex["debate"]["bull"]) == 2
     assert ex["debate"]["bull"][1]["argument"] == "Round 2 bull."
-    assert ex["why"][1] == "Updated view."  # latest trader message wins
+
+
+def test_quarter_evidence_links_only_to_a_matching_filing():
+    quarter = {"period": "2026-09-30", "revenue_yoy_pct": 10.0}
+    run = _run(context_snapshot={"fundamentals": {"sector": "IT", "quarterly_results": quarter}})
+    matching = compose_explanation(run, [])
+    assert matching["quarterly_results"] == quarter
+    assert matching["related_filing"]["period"] == quarter["period"]
+    assert matching["fundamentals"] == {"sector": "IT"}
+
+    quarter["period"] = "2026-06-30"
+    assert compose_explanation(run, [])["related_filing"] is None

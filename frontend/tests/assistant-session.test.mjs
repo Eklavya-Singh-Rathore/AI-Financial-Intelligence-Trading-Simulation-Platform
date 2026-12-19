@@ -30,12 +30,12 @@ test("withRouteContext prefixes the viewed symbol on instrument pages", () => {
 
 test("withRouteContext decodes url-encoded symbols and ignores sub-paths", () => {
   assert.equal(
-    withRouteContext("/instruments/M%26M/forecast", "buy?"),
+    withRouteContext("/instruments/M%26M/research", "buy?"),
     "[viewing M&M] buy?",
   );
 });
 
 test("withRouteContext leaves messages untouched off instrument pages", () => {
-  assert.equal(withRouteContext("/portfolio", "hi"), "hi");
+  assert.equal(withRouteContext("/insights", "hi"), "hi");
   assert.equal(withRouteContext("/", "hi"), "hi");
 });

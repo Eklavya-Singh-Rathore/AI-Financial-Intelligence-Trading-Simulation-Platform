@@ -2,7 +2,7 @@
 
 Sequencing (TradingAgents-inspired):
   gather -> technical analyst -> news analyst -> bull/bear debate (N rounds)
-  -> trader -> risk manager (+ coded hard limits) -> portfolio manager.
+  -> risk review -> research synthesis.
 
 LLM clients are synchronous; every call runs in a worker thread. Each step is
 persisted as an ``agent_messages`` row as soon as it completes, so a failed run
@@ -23,28 +23,25 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.agents.analysts import NewsAnalyst, TechnicalAnalyst
 from app.agents.base import Agent, AgentResult
 from app.agents.context import RunContext
-from app.agents.portfolio import PortfolioManager
 from app.agents.researchers import BearResearcher, BullResearcher
-from app.agents.risk import RiskManager, apply_hard_limits
-from app.agents.trader import Trader
+from app.agents.risk import RiskManager
+from app.agents.synthesis import ResearchSynthesizer
 from app.core import metrics
 from app.core.config import get_settings
 from app.db.base import finish_preview_read, get_sessionmaker
 from app.llm.base import LLMClient
 from app.llm.registry import get_llm_client
-from app.ml.base import ForecasterError
 from app.models.agent_run import AgentMessage, AgentRun
 from app.models.instrument import Instrument
+from app.models.research import InstrumentFundamentals
 from app.providers import registry as provider_registry
 from app.services import (
-    backtest_service,
     embeddings,
-    forecast_service,
     market_data,
     news_rag,
 )
-from app.services.backtest_service import BacktesterError
 from app.services.indicators import compute_indicators
+from app.services.research import cached_quarter_evidence
 
 log = structlog.get_logger(__name__)
 
@@ -91,49 +88,32 @@ async def gather_context(
     if df.empty:
         raise ValueError(f"no price history for '{instrument.symbol}' - run POST /ingest/run first")
 
+    row = (
+        await session.execute(
+            select(
+                InstrumentFundamentals.profile, InstrumentFundamentals.fetched_at,
+                InstrumentFundamentals.income_quarterly,
+            )
+            .where(InstrumentFundamentals.instrument_id == instrument.id)
+        )
+    ).one_or_none()
+    fundamentals = {}
+    if row and row.profile:
+        keys = ("sector", "industry", "marketCap", "trailingPE", "priceToBook", "returnOnEquity")
+        fundamentals = {key: row.profile[key] for key in keys if row.profile.get(key) is not None}
+        if fundamentals and row.fetched_at:
+            fundamentals["fetched_at"] = row.fetched_at.date().isoformat()
+    if row and (quarter := cached_quarter_evidence(row.income_quarterly, row.profile)):
+        fundamentals["quarterly_results"] = quarter
+
     ctx = RunContext(
         symbol=instrument.symbol,
         display_name=instrument.display_name,
         as_of=df.index[-1].date().isoformat(),
         price_summary=_price_summary(df),
         indicators=_latest_indicators(df),
+        fundamentals=fundamentals,
     )
-
-    # Forecast (configured model, falling back to baseline).
-    try:
-        run = await forecast_service.run_forecast(
-            session, instrument.symbol, horizon=5, persist=False
-        )
-        ctx.forecast = {
-            "model": run.result.model_name,
-            "horizon_days": 5,
-            "predicted_closes": [round(p, 2) for p in run.result.predictions],
-        }
-    except ForecasterError:
-        run = await forecast_service.run_forecast(
-            session, instrument.symbol, horizon=5, model_name="baseline", persist=False
-        )
-        ctx.forecast = {
-            "model": run.result.model_name,
-            "horizon_days": 5,
-            "predicted_closes": [round(p, 2) for p in run.result.predictions],
-            "note": "configured forecaster unavailable; baseline used",
-        }
-
-    # Backtest evidence (not persisted - it's evidence, not a user request).
-    try:
-        bt = await backtest_service.run_backtest(
-            session, symbol=instrument.symbol, engine="nautilus", persist=False
-        )
-        ctx.backtest = {"engine": "nautilus", "metrics": bt.result.metrics}
-    except BacktesterError as exc:
-        try:
-            bt = await backtest_service.run_backtest(
-                session, symbol=instrument.symbol, engine="simple", persist=False
-            )
-            ctx.backtest = {"engine": "simple", "metrics": bt.result.metrics}
-        except BacktesterError:
-            ctx.backtest = {"engine": "none", "error": str(exc)[:200]}
 
     # Consolidated multi-provider news (best effort): NewsAPI + Yahoo by name,
     # Finnhub + Alpha Vantage by ticker, merged and ranked by relevance/recency.
@@ -162,7 +142,7 @@ async def _recall_notes(
     """Symbol-scoped memory recall (shared helper in the embeddings service)."""
     return await embeddings.recall_message_notes(
         session,
-        f"analysis and trading decision for {symbol}",
+        f"market research and analysis for {symbol}",
         owner_id=owner_id,
         symbol=symbol,  # no cross-symbol contamination (audit LOW-2)
         top_k=top_k,
@@ -215,14 +195,12 @@ async def _run_pipeline(
     seq = 0
     ctx = await gather_context(session, instrument, run.user_id)
 
-    # Persist the decision inputs for later explanation (Phase 5): the agents'
-    # view of the world at this moment, not whatever the data looks like later.
+    # Capture the inputs used for the research report.
     run.context_snapshot = {
         "as_of": ctx.as_of,
         "price_summary": ctx.price_summary,
         "indicators": ctx.indicators,
-        "forecast": ctx.forecast,
-        "backtest": ctx.backtest,
+        "fundamentals": ctx.fundamentals,
         "headlines": ctx.headlines[:12],
     }
     await session.commit()
@@ -239,27 +217,9 @@ async def _run_pipeline(
         ctx.bull_arguments.append((await step(BullResearcher())).structured)
         ctx.bear_arguments.append((await step(BearResearcher())).structured)
 
-    ctx.proposal = (await step(Trader())).structured
     ctx.risk = (await step(RiskManager())).structured
-
-    limits = apply_hard_limits(ctx.proposal, ctx.risk, ctx.backtest)
-    ctx.risk = {**ctx.risk, **limits}
-
-    final = await step(PortfolioManager())
-
-    # Coded limits also bind the portfolio manager's numbers.
-    final_decision = dict(final.structured)
-    if limits["action"] == "HOLD":
-        final_decision["action"] = "HOLD"
-        final_decision["size_pct"] = 0.0
-    else:
-        final_decision["size_pct"] = min(
-            float(final_decision.get("size_pct", 0.0)), limits["size_pct"]
-        )
-    final_decision["risk_verdict"] = limits["risk_verdict"]
-    final_decision["limited_by"] = limits["limited_by"]
-
-    run.final_decision = final_decision
+    final = await step(ResearchSynthesizer())
+    run.final_decision = final.structured
     run.token_usage = usage_total
     run.llm_provider = final.response.provider
     run.status = "completed"
@@ -269,8 +229,7 @@ async def _run_pipeline(
         "agent_run_completed",
         run_id=str(run.id),
         symbol=run.symbol,
-        decision=final_decision.get("action"),
-        size_pct=final_decision.get("size_pct"),
+        stance=final.structured['stance'],
         **usage_total,
     )
 
@@ -375,7 +334,7 @@ async def _remember_run(session: AsyncSession, run: AgentRun) -> None:
             select(AgentMessage).where(
                 AgentMessage.run_id == run.id,
                 AgentMessage.agent_name.in_(
-                    ("technical_analyst", "news_analyst", "portfolio_manager")
+                    ("technical_analyst", "news_analyst", "research_synthesizer")
                 ),
             )
         )

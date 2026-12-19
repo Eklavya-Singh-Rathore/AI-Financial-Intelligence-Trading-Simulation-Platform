@@ -2,11 +2,10 @@
 
 The backend runs as a **Render free-tier web service** built from
 [`backend/Dockerfile.render`](../backend/Dockerfile.render) — the slim image
-with **no torch**: Kronos forecasts and MiniLM embeddings are served by the
-Hugging Face Space ([docs/deploy-hf-space.md](deploy-hf-space.md)) via
-`KRONOS_MODE=remote` / `EMBEDDINGS_MODE=remote`. Everything else (auth, agents,
-RAG retrieval, chat, NautilusTrader backtesting, APIs, scheduler) runs
-in-process, exactly as on localhost.
+with MiniLM embeddings served by the Hugging Face Space. Set
+`EMBEDDINGS_MODE=remote` to use the Space. The backend serves authentication,
+market data, research, agent runs, news retrieval, and chat.
+[Hugging Face deployment](deploy-hf-space.md)
 
 ```
 Vercel frontend ──BACKEND_URL──► Render web service ──INFERENCE_SPACE_URL──► HF Space
@@ -18,8 +17,8 @@ Vercel frontend ──BACKEND_URL──► Render web service ──INFERENCE_SP
 
 | Constraint (Free instance) | Measured / design response |
 |---|---|
-| 512 MB RAM | slim image idles ~230 MB; peak ~350–420 MB during a backtest. torch alone would add ~500 MB → that's why inference is remote |
-| 0.1 CPU | backtests/ingest are slower than localhost but complete well inside the proxy's 300 s budget; LLM/agent work is network-bound |
+| 512 MB RAM | the slim image delegates embeddings to the Space |
+| 0.1 CPU | LLM work runs through external providers |
 | Sleeps after 15 min idle | `.github/workflows/keepalive.yml` pings `/live` every 10 min |
 | 750 instance-hours/month | covers exactly one always-awake service |
 | Ephemeral disk | nothing is persisted locally (DB = Supabase; models = Space) |
@@ -105,24 +104,23 @@ Migrations stay **manual** (the free tier has no SSH/pre-deploy hooks):
 cd backend && alembic upgrade head   # run from a dev machine against Supabase
 ```
 
-The Supabase DB is already at head `0009_user_ownership`; a fresh deploy needs
-no migration step.
+Check the target database with `alembic current` and apply pending migrations
+before serving a new release.
 
 ## Verification checklist
 
 ```bash
 BASE=https://<service>.onrender.com
 curl -s $BASE/live                     # {"status":"alive"}
-curl -s $BASE/health                   # database:"ok", kronos_mode:"remote", embeddings_mode:"remote"
+curl -s $BASE/health                   # database:"ok", embeddings_mode:"remote"
 curl -s $BASE/instruments              # 401 without credentials (auth matrix)
 curl -s -H "X-API-Key: $API_KEY" $BASE/instruments                        # tracked universe (16 pre-sync; ~100 after POST /admin/catalog/sync)
-curl -s -H "X-API-Key: $API_KEY" "$BASE/instruments/RELIANCE/forecast?horizon=5&model=kronos&persist=false"
-curl -s -H "X-API-Key: $API_KEY" -X POST $BASE/backtest -H "Content-Type: application/json" \
-  -d '{"symbol":"RELIANCE","fast":10,"slow":30}'
+curl -s -H "X-API-Key: $API_KEY" "$BASE/instruments/RELIANCE/prices?limit=5"
+curl -s -H "X-API-Key: $API_KEY" "$BASE/instruments/RELIANCE/earnings"
 ```
 
 Then set `BACKEND_URL` on the Vercel project and run the browser E2E
-(login → dashboard → forecast → backtest → agent run → chat).
+(login → dashboard → stock chart and research → agent run → chat).
 
 ## Free-tier caveats (accepted)
 
@@ -131,8 +129,6 @@ Then set `BACKEND_URL` on the Vercel project and run the browser E2E
 - **No shell access**; debug via Render logs (dashboard → Logs).
 - **Restarts can happen anytime**: agent runs in flight are marked failed by
   the startup sweep; users simply re-run.
-- **Concurrent NautilusTrader backtests** could theoretically exceed 512 MB —
-  Render restarts the instance; requests fail fast and recover.
 
 ## Credential rotation checklist (before/at go-live)
 

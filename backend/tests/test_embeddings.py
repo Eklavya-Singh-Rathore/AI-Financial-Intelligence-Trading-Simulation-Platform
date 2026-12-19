@@ -23,13 +23,10 @@ class _StubSpaceClient:
     def __init__(self, response: dict | None = None, error: Exception | None = None):
         self.response = response
         self.error = error
-        self.calls: list[dict] = []
+        self.calls: list[list[str]] = []
 
-    def post_json(self, path: str, payload: dict, *, op: str, retry_read_timeout: bool = False):
-        assert path == "/embed"
-        assert op == "embed"
-        assert retry_read_timeout is True  # embed calls are cheap - retry them
-        self.calls.append(payload)
+    def embed(self, texts: list[str]):
+        self.calls.append(texts)
         if self.error is not None:
             raise self.error
         return self.response
@@ -51,7 +48,7 @@ def test_embed_texts_remote_mode(monkeypatch):
     assert vectors is not None
     assert len(vectors) == 2
     assert all(len(v) == 384 for v in vectors)
-    assert stub.calls == [{"texts": ["hello market", "prices rising"], "normalize": True}]
+    assert stub.calls == [["hello market", "prices rising"]]
 
 
 def test_embed_texts_remote_failure_degrades_to_none(monkeypatch):

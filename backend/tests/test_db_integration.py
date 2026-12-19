@@ -173,7 +173,7 @@ async def test_migrations_created_project_tables(session):
     result = await session.execute(
         text(
             "SELECT count(*) FROM information_schema.tables WHERE table_schema='public' "
-            "AND table_name IN ('forecasts','backtests','agent_runs','agent_messages')"
+            "AND table_name IN ('chat_sessions','watchlists','agent_runs','agent_messages')"
         )
     )
     assert result.scalar() == 4

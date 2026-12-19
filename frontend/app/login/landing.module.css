@@ -1,0 +1,100 @@
+.landing {
+  --surface: #141414;
+  --surface-2: #232323;
+  --surface-3: #424242;
+  --border: #4a4a4a;
+  --ink: #f5f5f5;
+  --ink-2: #d4d4d4;
+  --ink-3: #a3a3a3;
+  --accent: #f5f5f5;
+  --accent-fill: #f5f5f5;
+  --on-accent: #111;
+  --gain: #91d3a0;
+  --loss: #ff9393;
+
+  position: relative;
+  isolation: isolate;
+  min-height: 100svh;
+  background: #000;
+  color: var(--ink);
+  color-scheme: dark;
+}
+
+.artwork {
+  z-index: -1;
+  object-fit: cover;
+  object-position: 67% bottom;
+}
+
+.intro {
+  position: relative;
+  margin-inline: auto;
+  padding: clamp(3rem, 8svh, 6rem) 1.25rem clamp(7rem, 26svh, 18rem);
+  text-align: center;
+}
+
+.title,
+.wordmark {
+  font-family: Georgia, "Times New Roman", serif;
+  font-weight: 700;
+}
+
+.wordmark {
+  font-size: clamp(1.875rem, 3vw, 2.5rem);
+  letter-spacing: -0.065em;
+}
+
+.title {
+  margin: 0;
+  font-size: clamp(2rem, 6.45vw, 5.5rem);
+  line-height: 1.02;
+  letter-spacing: -0.053em;
+  text-wrap: balance;
+}
+
+.title span {
+  display: block;
+}
+
+.actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(0.625rem, 1.5vw, 1.25rem);
+  width: min(100%, 25rem);
+  margin: clamp(1.5rem, 3.8svh, 2.25rem) auto 0;
+}
+
+.signIn,
+.signUp {
+  min-height: 3.25rem;
+  border: 1px solid #f5f5f5;
+  border-radius: 0.25rem;
+  font-size: clamp(1rem, 1.5vw, 1.25rem);
+}
+
+.signIn {
+  background: #000;
+  color: #f5f5f5;
+}
+
+.signIn:hover {
+  background: #202020;
+}
+
+.signUp:hover {
+  background: #d4d4d4;
+}
+
+@media (max-width: 40rem) {
+  .intro {
+    padding-top: clamp(3.5rem, 12svh, 6rem);
+  }
+
+  .title {
+    font-size: clamp(2rem, 9vw, 3.5rem);
+  }
+
+  .artwork {
+    object-position: 72% bottom;
+  }
+}

@@ -1,8 +1,8 @@
 # Production (Render) dependency lock - BASE deps only, resolved for
 # Linux x86_64 / CPython 3.12 with backend/requirements.lock as constraints.
 # Excludes the [local-ml] extra (torch, sentence-transformers, huggingface-hub,
-# safetensors, einops) and all dev tooling: in production KRONOS_MODE=remote /
-# EMBEDDINGS_MODE=remote delegate inference to the Hugging Face Space, so the
+# safetensors) and all dev tooling. In production,
+# EMBEDDINGS_MODE=remote delegates inference to the Hugging Face Space, so the
 # image must stay torch-free (CI enforces this). Regenerate with pip's
 # cross-platform resolver:
 #   pip install --dry-run --ignore-installed --report report.json
@@ -45,7 +45,6 @@ MarkupSafe==3.0.3
 mdurl==0.1.2
 msgspec==0.21.1
 multitasking==0.0.13
-nautilus_trader==1.230.0
 numpy==2.5.1
 openai==2.44.0
 pandas==3.0.3

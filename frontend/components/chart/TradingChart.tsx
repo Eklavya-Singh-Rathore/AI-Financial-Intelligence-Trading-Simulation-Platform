@@ -17,8 +17,8 @@ import {
   Type as TypeIcon,
   Undo2,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import type { ForecastOut, IndicatorPoint, PriceBar } from "@/lib/api";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { IndicatorPoint, PriceBar } from "@/lib/api";
 import { fmtNum, fmtPct, polarity } from "@/lib/api";
 import { INTERVALS, defaultRangeForInterval, rangesForInterval } from "@/lib/chartIntervals.mjs";
 import { loadDrawings, saveDrawings } from "@/lib/chartDrawings.mjs";
@@ -27,7 +27,6 @@ import { cn } from "@/lib/ui";
 import { DrawingCanvas, type Drawing, type DrawTool } from "./DrawingCanvas";
 import {
   type ChartType,
-  type TradeMarker,
   useTradingChart,
 } from "./useTradingChart";
 
@@ -139,8 +138,6 @@ function IndicatorPicker({
 export function TradingChart({
   bars,
   indicators,
-  forecast,
-  trades = [],
   interval,
   onIntervalChange,
   enabled,
@@ -148,11 +145,11 @@ export function TradingChart({
   symbol,
   levels = [],
   height = 440,
+  emptyMessage = "No price history for this interval.",
+  retry,
 }: {
   bars: PriceBar[];
   indicators: IndicatorPoint[];
-  forecast: ForecastOut | null;
-  trades?: TradeMarker[];
   interval: string;
   onIntervalChange: (interval: string) => void;
   enabled: string[];
@@ -160,10 +157,11 @@ export function TradingChart({
   symbol: string;
   levels?: { price: number; label: string; color: "gain" | "loss" | "accent" }[];
   height?: number;
+  emptyMessage?: string;
+  retry?: () => void;
 }) {
   const [chartType, setChartType] = useState<ChartType>("candles");
   const [volume, setVolume] = useState(true);
-  const [showMarkers, setShowMarkers] = useState(true);
   const [range, setRange] = useState<string>(() => defaultRangeForInterval(interval));
 
   // Drawings (Phase 6.5) — per-symbol, persisted, with an undo/redo stack.
@@ -219,6 +217,7 @@ export function TradingChart({
   // Delete key removes the selected drawing.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLElement && e.target.closest("input, textarea, select, [contenteditable]")) return;
       if ((e.key === "Delete" || e.key === "Backspace") && selectedId) {
         e.preventDefault();
         deleteSelected();
@@ -231,20 +230,24 @@ export function TradingChart({
 
   const cardRef = useRef<HTMLDivElement>(null);
   const [isFs, setIsFs] = useState(false);
+  const activeIndicators = useMemo(() => enabledDefs(enabled), [enabled]);
 
   const { containerRef, legend, setRange: applyRange, chartRef, getMain, ready } = useTradingChart({
     bars,
     indicators,
-    activeIndicators: enabledDefs(enabled),
+    activeIndicators,
     volume,
-    forecast,
     chartType,
-    trades,
-    showMarkers,
     height,
   });
 
   const hasData = bars.length > 0;
+  const latest = bars.at(-1);
+  const previous = bars.at(-2);
+  const readout = hasData && (legend ?? (latest && {
+    ...latest,
+    changePct: previous?.close ? (latest.close / previous.close - 1) * 100 : null,
+  }));
   useEffect(() => {
     setRange(defaultRangeForInterval(interval));
   }, [interval]);
@@ -296,11 +299,6 @@ export function TradingChart({
           <Toggle active={showVP} onClick={() => setShowVP((v) => !v)} title="Volume Profile">
             VP
           </Toggle>
-          {trades.length > 0 && (
-            <Toggle active={showMarkers} onClick={() => setShowMarkers((m) => !m)} title="Trade markers">
-              Trades
-            </Toggle>
-          )}
         </div>
         <div className="flex items-center gap-0.5">
           {ranges.map((p) => (
@@ -320,10 +318,23 @@ export function TradingChart({
         </div>
       </div>
 
-      {/* Chart + crosshair legend + drawing overlay */}
-      <div className={cn("relative", isFs && "flex-1")}>
+      <div aria-label="Price readout" className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-0.5 border-b border-line px-3 py-1.5 text-[11px]">
+        {readout && (
+          <>
+            <span className="text-ink-3">{readout.date}</span>
+            <span className="tabular text-ink-2">O <span className="text-ink">{fmtNum(readout.open)}</span></span>
+            <span className="tabular text-ink-2">H <span className="text-ink">{fmtNum(readout.high)}</span></span>
+            <span className="tabular text-ink-2">L <span className="text-ink">{fmtNum(readout.low)}</span></span>
+            <span className="tabular text-ink-2">C <span className="text-ink">{fmtNum(readout.close)}</span></span>
+            {readout.changePct !== null && <span className={cn("tabular", polarity(readout.changePct))}>{fmtPct(readout.changePct)}</span>}
+            <span className="tabular text-ink-3">Vol {fmtNum(readout.volume, 0)}</span>
+          </>
+        )}
+      </div>
+      {/* Chart and drawing overlay */}
+      <div className={cn("relative", isFs && "min-h-0 flex-1")}>
         {/* Drawing tool rail */}
-        <div className="absolute left-1 top-1 z-30 flex flex-col gap-0.5 rounded-md border border-line bg-surface/95 p-0.5 shadow-xs">
+        {hasData && <div className="absolute left-1 top-1 z-20 flex flex-col gap-0.5 rounded-md border border-line bg-surface/95 p-0.5 shadow-xs">
           {DRAW_TOOLS.map(({ id, label, Icon }) => (
             <button
               key={id}
@@ -356,28 +367,7 @@ export function TradingChart({
           >
             <Trash2 size={14} />
           </button>
-        </div>
-        {legend && (
-          <div className="pointer-events-none absolute left-2.5 top-2 z-10 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px]">
-            <span className="text-ink-3">{legend.date}</span>
-            <span className="tabular text-ink-2">
-              O <span className="text-ink">{fmtNum(legend.open)}</span>
-            </span>
-            <span className="tabular text-ink-2">
-              H <span className="text-ink">{fmtNum(legend.high)}</span>
-            </span>
-            <span className="tabular text-ink-2">
-              L <span className="text-ink">{fmtNum(legend.low)}</span>
-            </span>
-            <span className="tabular text-ink-2">
-              C <span className="text-ink">{fmtNum(legend.close)}</span>
-            </span>
-            {legend.changePct !== null && (
-              <span className={cn("tabular", polarity(legend.changePct))}>{fmtPct(legend.changePct)}</span>
-            )}
-            <span className="tabular text-ink-3">Vol {fmtNum(legend.volume, 0)}</span>
-          </div>
-        )}
+        </div>}
         <div ref={containerRef} className="w-full" style={{ height: isFs ? "100%" : height }} />
         {hasData && (
           <DrawingCanvas
@@ -396,8 +386,9 @@ export function TradingChart({
           />
         )}
         {!hasData && (
-          <div className="absolute inset-0 flex items-center justify-center text-sm text-ink-3">
-            No price history yet.
+          <div role="status" className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-5 text-center text-sm text-ink-2">
+            <span>{emptyMessage}</span>
+            {retry && <button type="button" className="text-ink underline underline-offset-4" onClick={retry}>Retry price history</button>}
           </div>
         )}
       </div>
