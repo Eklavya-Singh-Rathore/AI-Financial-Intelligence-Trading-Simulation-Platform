@@ -33,9 +33,13 @@ export async function PUT(request: Request) {
     const upstream = await fetch(endpoint, {
       method: "PUT", cache: "no-store", signal: AbortSignal.timeout(100000),
     });
-    return NextResponse.json(await upstream.json(), {
-      status: upstream.status, headers: { "Cache-Control": "no-store" },
-    });
+    const headers = new Headers({ "Cache-Control": "no-store" });
+    const retryAfter = upstream.headers.get("retry-after");
+    if (retryAfter !== null) headers.set("retry-after", retryAfter);
+    if (!upstream.ok) {
+      return NextResponse.json({ error: "The guest backend is unavailable." }, { status: upstream.status, headers });
+    }
+    return NextResponse.json(await upstream.json(), { status: upstream.status, headers });
   } catch {
     return NextResponse.json({ error: "The guest backend is unavailable." }, { status: 503 });
   }

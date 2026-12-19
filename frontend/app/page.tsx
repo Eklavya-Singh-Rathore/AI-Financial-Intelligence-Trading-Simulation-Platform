@@ -23,6 +23,7 @@ import {
   Tr,
 } from "@/components/ui";
 import { api, fmtNum, fmtPct, polarity, type InstrumentSummary } from "@/lib/api";
+import { isTemporaryApiError } from "@/lib/apiRetry.mjs";
 import { nextSort, sortRows } from "@/lib/tableSort.mjs";
 import { focusRing } from "@/lib/ui";
 
@@ -291,6 +292,11 @@ export default function Dashboard() {
           })}
         </div>
 
+        {summary.isFetching && !summary.isError && isTemporaryApiError(summary.failureReason) && (
+          <p role="status" className="mx-4 mb-3 text-sm text-ink-2">
+            The market data service is busy. Retrying automatically.
+          </p>
+        )}
         {summary.error && (
           <div role="alert" className="mx-4 mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-loss/40 bg-loss/5 p-3 text-sm text-loss">
             {summary.data ? "Could not refresh prices. Showing the previous results." : "Market data could not be loaded."}

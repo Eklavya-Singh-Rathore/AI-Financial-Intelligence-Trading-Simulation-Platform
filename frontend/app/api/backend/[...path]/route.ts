@@ -89,9 +89,14 @@ async function proxy(req: NextRequest, path: string[]): Promise<NextResponse> {
     });
     // These statuses cannot carry a body, including an empty string.
     const nullBody = upstream.status === 204 || upstream.status === 205 || upstream.status === 304;
+    const responseHeaders = new Headers({
+      "content-type": upstream.headers.get("content-type") ?? "application/json",
+    });
+    const retryAfter = upstream.headers.get("retry-after");
+    if (retryAfter !== null) responseHeaders.set("retry-after", retryAfter);
     return new NextResponse(nullBody ? null : await upstream.text(), {
       status: upstream.status,
-      headers: { "content-type": upstream.headers.get("content-type") ?? "application/json" },
+      headers: responseHeaders,
     });
   };
   let upstream: NextResponse | undefined;
