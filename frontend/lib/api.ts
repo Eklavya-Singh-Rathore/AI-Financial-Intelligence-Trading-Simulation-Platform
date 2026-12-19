@@ -1,5 +1,6 @@
 // Typed client over the same-origin proxy (mirrors the FastAPI pydantic schemas).
 import { getGuestSession, isGuestWorkspace, LOCAL_GUEST_HEADER } from "./localGuest";
+import { ApiHttpError } from "./apiRetry.mjs";
 
 export type InstrumentSummary = {
   symbol: string;
@@ -177,7 +178,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       const body = await res.json();
       detail = body.detail ?? JSON.stringify(body);
     } catch { /* keep status */ }
-    throw new Error(detail);
+    throw new ApiHttpError(res, detail);
   }
   if (res.status === 204) return undefined as T;
   return res.json() as Promise<T>;
