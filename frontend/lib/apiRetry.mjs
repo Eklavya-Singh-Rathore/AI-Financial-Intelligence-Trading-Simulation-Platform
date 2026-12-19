@@ -1,6 +1,6 @@
 const TRANSIENT_STATUS = new Set([429, 502, 503, 504]);
 const MAX_RETRY_WAIT_MS = 60_000;
-const BACKOFF_MS = [12_000, 30_000];
+const BACKOFF_MS = [12_000, 50_000];
 
 export class ApiHttpError extends Error {
   /**

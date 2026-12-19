@@ -14,7 +14,7 @@ test("temporary backend failures retry with bounded backoff", () => {
     assert.equal(retryApiQuery(1, error), true);
     assert.equal(retryApiQuery(2, error), false);
     assert.equal(apiRetryDelay(0, error), 12_000);
-    assert.equal(apiRetryDelay(1, error), 30_000);
+    assert.equal(apiRetryDelay(1, error), 50_000);
   }
 });
 
