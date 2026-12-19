@@ -1,3 +1,5 @@
+import { ApiHttpError } from "./apiRetry.mjs";
+
 export const LOCAL_GUEST_COOKIE = "finintel_local_guest";
 export const LOCAL_GUEST_HEADER = "x-finintel-guest-session";
 export const LOCAL_GUEST_BACKEND = "http://127.0.0.1:8001";
@@ -32,7 +34,9 @@ export function leaveGuestWorkspace(destination: "/" | "/login") {
 export function getGuestSession() {
   workspace ??= fetch("/api/guest", { method: "PUT", cache: "no-store" })
     .then(async (response) => {
-      if (!response.ok) throw new Error("The guest workspace could not be started. Try again shortly.");
+      if (!response.ok) {
+        throw new ApiHttpError(response, "The guest workspace could not be started. Try again shortly.");
+      }
       const body = await response.json();
       if (typeof body.token !== "string") throw new Error("Could not start the guest workspace.");
       return body.token;
