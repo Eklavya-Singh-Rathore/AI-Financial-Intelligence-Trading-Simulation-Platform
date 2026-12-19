@@ -255,6 +255,7 @@ async def test_execute_run_completes_with_fake_llm(session, seeded):
         pytest.skip("requires LLM_PROVIDER=fake (CI sets it)")
 
     from app.agents.orchestrator import execute_run
+    from app.agents.outputs import ResearchConclusion
 
     instrument, _ = seeded
     run = AgentRun(
@@ -275,18 +276,23 @@ async def test_execute_run_completes_with_fake_llm(session, seeded):
     ).scalar_one()
     assert refreshed.status == "completed", refreshed.error
     assert refreshed.final_decision is not None
-    assert refreshed.final_decision["action"] in ("BUY", "SELL", "HOLD")
-    assert (refreshed.token_usage or {}).get("calls", 0) >= 7
+    conclusion = ResearchConclusion.model_validate(refreshed.final_decision)
+    assert conclusion.summary.strip()
+    assert (refreshed.token_usage or {}).get("calls") == 6
     messages = (
         (
             await session.execute(
-                select(AgentMessage).where(AgentMessage.run_id == run.id)
+                select(AgentMessage)
+                .where(AgentMessage.run_id == run.id)
+                .order_by(AgentMessage.seq)
             )
         )
         .scalars()
         .all()
     )
-    assert len(messages) >= 7
+    assert len(messages) == 6
+    assert messages[-1].agent_name == "research_synthesizer"
+    assert messages[-1].structured == refreshed.final_decision
 
 
 async def test_orphan_sweep_marks_stale_runs_failed(session, seeded):
