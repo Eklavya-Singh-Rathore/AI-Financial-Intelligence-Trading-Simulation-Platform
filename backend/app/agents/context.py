@@ -38,8 +38,7 @@ class RunContext:
     # --- gathered data (deterministic) ---
     price_summary: dict = field(default_factory=dict)
     indicators: dict = field(default_factory=dict)
-    forecast: dict = field(default_factory=dict)
-    backtest: dict = field(default_factory=dict)
+    fundamentals: dict = field(default_factory=dict)
     headlines: list[str] = field(default_factory=list)
     memory_notes: list[str] = field(default_factory=list)
 
@@ -48,7 +47,6 @@ class RunContext:
     sentiment: dict = field(default_factory=dict)
     bull_arguments: list[dict] = field(default_factory=list)
     bear_arguments: list[dict] = field(default_factory=list)
-    proposal: dict = field(default_factory=dict)
     risk: dict = field(default_factory=dict)
 
     def market_brief(self) -> str:
@@ -57,9 +55,9 @@ class RunContext:
             f"Instrument: {self.display_name} ({self.symbol}) | data as of {self.as_of}",
             f"Price summary: {self.price_summary}",
             f"Latest indicators: {self.indicators}",
-            f"Model forecast: {self.forecast}",
-            f"Strategy backtest evidence (SMA crossover): {self.backtest}",
         ]
+        if self.fundamentals:
+            lines.append(untrusted_block("Cached company fundamentals", [str(self.fundamentals)]))
         if self.headlines:
             lines.append(untrusted_block("Recent headlines", self.headlines))
         else:

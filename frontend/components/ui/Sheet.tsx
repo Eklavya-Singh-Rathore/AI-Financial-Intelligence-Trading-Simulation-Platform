@@ -1,8 +1,8 @@
 "use client";
 
 import { X } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
-import { createPortal } from "react-dom";
+import type { ReactNode } from "react";
+import { Modal } from "./Modal";
 import { cn } from "@/lib/ui";
 
 type Side = "right" | "left" | "bottom";
@@ -12,6 +12,7 @@ type Props = {
   onClose: () => void;
   side?: Side;
   title?: ReactNode;
+  label?: string;
   className?: string;
   children: ReactNode;
 };
@@ -25,34 +26,10 @@ const SIDE_POS: Record<Side, string> = {
 
 /** Slide-over panel. Portaled to <body> to escape overflow/stacking contexts;
  *  closes on Escape and backdrop click; locks body scroll while open. */
-export function Sheet({ open, onClose, side = "right", title, className, children }: Props) {
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
-
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    document.addEventListener("keydown", onKey);
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = prev;
-    };
-  }, [open, onClose]);
-
-  if (!mounted || !open) return null;
-
-  return createPortal(
-    <div className="fixed inset-0 z-50">
+export function Sheet({ open, onClose, side = "right", title, label, className, children }: Props) {
+  return (
+    <Modal open={open} onClose={onClose} label={label ?? (typeof title === "string" ? title : "Workspace panel")}>
       <div
-        className="absolute inset-0 bg-black/40 motion-safe:animate-fade-in"
-        onClick={onClose}
-        aria-hidden
-      />
-      <div
-        role="dialog"
-        aria-modal="true"
         className={cn(
           "absolute flex flex-col border-line bg-surface shadow-md",
           SIDE_POS[side],
@@ -74,7 +51,6 @@ export function Sheet({ open, onClose, side = "right", title, className, childre
         )}
         <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
       </div>
-    </div>,
-    document.body,
+    </Modal>
   );
 }

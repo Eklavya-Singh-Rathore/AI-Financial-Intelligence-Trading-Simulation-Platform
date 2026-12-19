@@ -6,7 +6,10 @@ import { LOCAL_GUEST_COOKIE } from "./lib/localGuest";
 
 export async function middleware(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
-  const guestPage = ["/", "/portfolio", "/simulation", "/agents", "/chat", "/insights"].includes(pathname) ||
+  if (pathname === "/icon" || pathname === "/login/confirm" || /^\/(?:portfolio|simulation)(?:\/|$)/.test(pathname)) {
+    return NextResponse.next();
+  }
+  const guestPage = ["/", "/agents", "/chat", "/insights"].includes(pathname) ||
     /^\/(?:instruments|agents)\/[^/]+$/.test(pathname);
   if (guestPage && request.cookies.get(LOCAL_GUEST_COOKIE)?.value === "1") {
     return NextResponse.next();

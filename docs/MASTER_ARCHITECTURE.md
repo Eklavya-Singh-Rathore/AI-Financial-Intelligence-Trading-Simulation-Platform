@@ -1,5 +1,7 @@
 # Master Architecture
 
+This document records an earlier release. The current application and deployment runbooks are described in the [FinIntel README](../README.md).
+
 **FinIntel — AI Financial Intelligence** — the complete
 system reference. One document, top to bottom; per-area deep dives live in
 [`docs/architecture/`](architecture/) and decisions in [`docs/adr/`](adr/).

@@ -1,7 +1,7 @@
 """Read-side data access for instruments, providers, and price bars.
 
-These helpers are shared by the API routers, the indicator/forecast services,
-and the backtester. They query the pre-existing schema (UUID keys, price_bars).
+The API routers, indicator service, and research agents share these helpers.
+They query the pre-existing schema (UUID keys, price_bars).
 """
 
 from __future__ import annotations
@@ -130,6 +130,9 @@ async def universe_summary(
     # Instrument rows are tiny and the universe is capped (~300): fetch the
     # filtered set once, slice in Python for the page + total.
     matching = list((await session.execute(stmt)).scalars().all())
+    if instrument_ids is not None:
+        position = {instrument_id: i for i, instrument_id in enumerate(instrument_ids)}
+        matching.sort(key=lambda instrument: position[instrument.id])
     total = len(matching)
     instruments = matching[offset : offset + limit] if limit is not None else matching[offset:]
     if not instruments:

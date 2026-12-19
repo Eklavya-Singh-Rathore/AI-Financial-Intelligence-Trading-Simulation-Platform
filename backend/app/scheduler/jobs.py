@@ -29,7 +29,6 @@ _scheduler: AsyncIOScheduler | None = None
 
 # Cluster-wide advisory lock keys (any stable int64).
 DAILY_INGEST_LOCK_KEY = 815_001
-SIM_SWEEP_LOCK_KEY = 815_002
 NEWS_INGEST_LOCK_KEY = 815_003
 
 
@@ -67,62 +66,6 @@ async def daily_ingest_job() -> None:
             )
 
 
-async def sim_order_sweep_job() -> None:
-    """Evaluate resting limit/stop paper orders against newly ingested bars.
-
-    Runs shortly after the daily ingest; also triggered lazily on portfolio
-    reads, so this job just guarantees fills happen even for idle users.
-    Advisory-locked for single-flight across replicas.
-    """
-    from sqlalchemy import select
-
-    from app.models.simulation import SimOrder, SimPortfolio
-    from app.services import simulation
-
-    engine = get_engine()
-    async with engine.connect() as lock_conn:
-        got_lock = (
-            await lock_conn.execute(
-                text("SELECT pg_try_advisory_lock(:key)"), {"key": SIM_SWEEP_LOCK_KEY}
-            )
-        ).scalar()
-        if not got_lock:
-            log.info("sim_sweep_skipped", reason="another instance holds the lock")
-            return
-        try:
-            sm = get_sessionmaker()
-            async with sm() as session:
-                portfolio_ids = (
-                    (
-                        await session.execute(
-                            select(SimOrder.portfolio_id)
-                            .where(SimOrder.status == "open")
-                            .distinct()
-                        )
-                    )
-                    .scalars()
-                    .all()
-                )
-                total = 0
-                for pid in portfolio_ids:
-                    portfolio = (
-                        await session.execute(
-                            select(SimPortfolio).where(SimPortfolio.id == pid)
-                        )
-                    ).scalar_one_or_none()
-                    if portfolio is not None:
-                        total += await simulation.sweep_open_orders(session, portfolio)
-                log.info(
-                    "sim_sweep_finished", portfolios=len(portfolio_ids), fills=total
-                )
-        except Exception as exc:  # noqa: BLE001 - a failed job must not kill the app
-            log.error("sim_sweep_failed", error=str(exc), exc_info=True)
-        finally:
-            await lock_conn.execute(
-                text("SELECT pg_advisory_unlock(:key)"), {"key": SIM_SWEEP_LOCK_KEY}
-            )
-
-
 async def news_ingest_job() -> None:
     """Fetch + persist news headlines for every active instrument (Phase 5).
 
@@ -147,23 +90,11 @@ async def news_ingest_job() -> None:
             from sqlalchemy import select as sa_select
 
             from app.models.instrument import Instrument
-            from app.models.simulation import SimPosition
             from app.models.watchlist import WatchlistItem
 
             sm = get_sessionmaker()
             async with sm() as session:
                 instruments = await market_data.list_instruments(session)
-                # Quota guard (Phase 6): held + watchlisted symbols first, the
-                # rest on a deterministic daily rotation, capped.
-                held = set(
-                    (
-                        await session.execute(
-                            sa_select(Instrument.symbol).join(
-                                SimPosition, SimPosition.instrument_id == Instrument.id
-                            )
-                        )
-                    ).scalars()
-                )
                 watched = set(
                     (
                         await session.execute(
@@ -175,7 +106,6 @@ async def news_ingest_job() -> None:
                 )
                 chosen = news_rag.select_news_symbols(
                     [i.symbol for i in instruments],
-                    held,
                     watched,
                     get_settings().news_ingest_daily_cap,
                     datetime.now(UTC).timetuple().tm_yday,
@@ -234,8 +164,9 @@ async def space_keepalive_job() -> None:
 
 
 def _remote_inference_configured(settings: Settings) -> bool:
-    modes = (settings.kronos_mode.strip().lower(), settings.embeddings_mode.strip().lower())
-    return "remote" in modes and bool(settings.inference_space_url.strip())
+    return settings.embeddings_mode.strip().lower() == "remote" and bool(
+        settings.inference_space_url.strip()
+    )
 
 
 def start_scheduler() -> AsyncIOScheduler | None:
@@ -262,16 +193,6 @@ def start_scheduler() -> AsyncIOScheduler | None:
             timezone="UTC",
         ),
         id="daily_ingest",
-        replace_existing=True,
-        misfire_grace_time=3600,
-    )
-    # Sweep resting paper orders ~15 min after the daily ingest lands new bars.
-    sweep_minute = (settings.daily_ingest_minute + 15) % 60
-    sweep_hour = (settings.daily_ingest_hour + (settings.daily_ingest_minute + 15) // 60) % 24
-    scheduler.add_job(
-        sim_order_sweep_job,
-        CronTrigger(hour=sweep_hour, minute=sweep_minute, timezone="UTC"),
-        id="sim_order_sweep",
         replace_existing=True,
         misfire_grace_time=3600,
     )

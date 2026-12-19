@@ -158,4 +158,8 @@ _NEXT50 = (
     _e("ZYDUSLIFE", "Zydus Lifesciences Ltd", "Healthcare"),
 )
 
-CURATED_UNIVERSE: tuple[CatalogEntry, ...] = _ORIGINAL + _NIFTY50_ADD + _NEXT50
+NIFTY_BANK = _e(
+    "NIFTYBANK", "Nifty Bank Index", "Index", yf_symbol="^NSEBANK", instrument_type="index",
+)
+
+CURATED_UNIVERSE: tuple[CatalogEntry, ...] = _ORIGINAL + (NIFTY_BANK,) + _NIFTY50_ADD + _NEXT50

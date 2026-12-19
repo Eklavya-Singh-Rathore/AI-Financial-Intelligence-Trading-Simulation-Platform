@@ -17,13 +17,13 @@ function initials(name?: string): string {
 
 const SIZES = { sm: "size-7 text-[11px]", md: "size-9 text-xs" };
 
-/** Circular initials avatar on the brand gradient. */
+/** Circular initials avatar for the account menu. */
 export function Avatar({ name, size = "md", className }: Props) {
   return (
     <span
       aria-hidden
       className={cn(
-        "inline-grid select-none place-items-center rounded-full bg-grad-primary font-semibold text-on-accent",
+        "inline-grid select-none place-items-center rounded-full bg-accent-fill font-semibold text-on-accent",
         SIZES[size],
         className,
       )}

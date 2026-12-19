@@ -1,4 +1,4 @@
-"""Explainability (Phase 5): compose a recommendation explanation, no LLM.
+"""Explainability (Phase 5): compose a research explanation, no LLM.
 
 Everything here is DERIVED from what the pipeline already persisted - the
 run's ``final_decision``, its ``context_snapshot`` (decision inputs captured
@@ -10,6 +10,8 @@ Old runs (pre-snapshot) degrade gracefully to message-derived sections.
 from __future__ import annotations
 
 from typing import Any
+
+from app.catalog.filings import matching_quarter_filing
 
 
 def _latest_by_agent(messages: list[Any]) -> dict[str, Any]:
@@ -34,7 +36,7 @@ def _debate(messages: list[Any], agent_name: str) -> list[dict]:
 
 
 def compose_explanation(run: Any, messages: list[Any]) -> dict[str, Any]:
-    """Structured why/indicators/news/forecast/backtest/risk for one run."""
+    """Structured rationale, market evidence, and risk for one run."""
     snapshot: dict = run.context_snapshot or {}
     latest = _latest_by_agent(messages)
 
@@ -43,7 +45,6 @@ def compose_explanation(run: Any, messages: list[Any]) -> dict[str, Any]:
         return dict(msg.structured) if msg is not None and msg.structured else {}
 
     decision: dict = run.final_decision or {}
-    trader = structured("trader")
     risk = structured("risk_manager")
     technical = structured("technical_analyst")
     sentiment = structured("news_analyst")
@@ -52,18 +53,19 @@ def compose_explanation(run: Any, messages: list[Any]) -> dict[str, Any]:
         part
         for part in (
             decision.get("summary"),
-            trader.get("rationale"),
             risk.get("rationale"),
         )
         if part
     ]
 
+    fundamentals = dict(snapshot.get("fundamentals") or {})
+    quarter = fundamentals.pop("quarterly_results", None)
+    filing = matching_quarter_filing(run.symbol, quarter["period"]) if quarter else None
     return {
         "run_id": str(run.id),
         "symbol": run.symbol,
         "status": run.status,
         "as_of": snapshot.get("as_of"),
-        "decision": decision,
         "why": why,
         "technical": {
             "stance": technical.get("stance"),
@@ -82,15 +84,13 @@ def compose_explanation(run: Any, messages: list[Any]) -> dict[str, Any]:
             "bear": _debate(messages, "bear_researcher"),
         },
         "risk": {
-            "verdict": risk.get("verdict"),
-            "adjusted_size_pct": risk.get("adjusted_size_pct"),
             "concerns": risk.get("concerns") or [],
             "rationale": risk.get("rationale"),
-            "limited_by": decision.get("limited_by") or [],
         },
         "indicators": snapshot.get("indicators") or {},
+        "fundamentals": fundamentals,
+        "quarterly_results": quarter,
+        "related_filing": filing,
         "price_summary": snapshot.get("price_summary") or {},
-        "forecast": snapshot.get("forecast") or {},
-        "backtest": snapshot.get("backtest") or {},
         "has_snapshot": bool(snapshot),
     }

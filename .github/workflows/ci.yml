@@ -28,8 +28,6 @@ jobs:
       - name: Lint (ruff)
         run: ruff check app tests
 
-      - name: Kronos vendored-copy drift check (backend vs HF Space)
-        run: diff -r app/ml/kronos_src ../infrastructure/hf-space/kronos_src
 
       - name: Type-check (mypy)
         run: mypy app

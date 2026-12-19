@@ -11,8 +11,6 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 Stance = Literal["bullish", "bearish", "neutral"]
-Action = Literal["BUY", "SELL", "HOLD"]
-RiskVerdict = Literal["approve", "reduce", "veto"]
 
 
 class AnalystOutput(BaseModel):
@@ -33,25 +31,15 @@ class DebateOutput(BaseModel):
     key_points: list[str] = Field(default_factory=list, max_length=5)
 
 
-class TraderProposal(BaseModel):
-    action: Action
-    size_pct: float = Field(ge=0.0, le=100.0, description="% of portfolio capital.")
-    time_horizon_days: int = Field(ge=1, le=365)
-    rationale: str
-
-
 class RiskAssessment(BaseModel):
-    verdict: RiskVerdict
-    adjusted_size_pct: float = Field(ge=0.0, le=100.0)
-    concerns: list[str] = Field(default_factory=list, max_length=6)
-    rationale: str
+    concerns: list[str] = Field(max_length=6)
+    rationale: str = Field(description="Explain material uncertainties and gaps in the evidence.")
 
 
-class FinalDecision(BaseModel):
-    action: Action
-    size_pct: float = Field(ge=0.0, le=100.0)
+class ResearchConclusion(BaseModel):
+    stance: Stance
     confidence: float = Field(ge=0.0, le=1.0)
-    summary: str = Field(description="Final recommendation summary (<= 150 words).")
+    summary: str = Field(description="Evidence-based research conclusion (<= 150 words).")
 
 
 def json_schema_for(model: type[BaseModel]) -> dict:

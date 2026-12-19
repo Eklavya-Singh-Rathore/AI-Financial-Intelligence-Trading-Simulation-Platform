@@ -13,11 +13,13 @@ export function WatchlistStar({
   watchlists,
   activeListId,
   size = 15,
+  neutral = false,
 }: {
   symbol: string;
   watchlists: Watchlist[];
   activeListId?: string | null;
   size?: number;
+  neutral?: boolean;
 }) {
   const qc = useQueryClient();
   const target = activeListId
@@ -55,7 +57,8 @@ export function WatchlistStar({
       }}
       className={cn(
         "rounded p-1 transition-colors disabled:opacity-50",
-        starred ? "text-amber-500 hover:text-amber-400" : "text-ink-3 hover:text-ink",
+        !starred && "text-ink-3 hover:text-ink",
+        starred && (neutral ? "text-ink" : "text-amber-500 hover:text-amber-400"),
       )}
     >
       <Star size={size} fill={starred ? "currentColor" : "none"} />

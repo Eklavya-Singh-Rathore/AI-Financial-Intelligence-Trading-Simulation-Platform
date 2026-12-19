@@ -6,11 +6,12 @@ type Props = {
   height?: number;
   /** Fill the area under the line with a soft tint. */
   area?: boolean;
+  neutral?: boolean;
   className?: string;
 };
 
 /** Tiny trend line, auto-colored gain/loss by first→last direction. */
-export function Sparkline({ points, width = 96, height = 28, area = false, className }: Props) {
+export function Sparkline({ points, width = 96, height = 28, area = false, neutral = false, className }: Props) {
   if (points.length < 2) return <span className="text-ink-3">–</span>;
   const pad = 2;
   const min = Math.min(...points);
@@ -33,14 +34,14 @@ export function Sparkline({ points, width = 96, height = 28, area = false, class
       aria-hidden
       className={cn("block", className)}
     >
-      {area && <path d={areaPath} stroke="none" className={up ? "fill-gain/10" : "fill-loss/10"} />}
+      {area && <path d={areaPath} stroke="none" className={neutral ? "fill-ink-3/10" : up ? "fill-gain/10" : "fill-loss/10"} />}
       <path
         d={line}
         fill="none"
         strokeWidth={2}
         strokeLinejoin="round"
         strokeLinecap="round"
-        className={up ? "stroke-gain" : "stroke-loss"}
+        className={neutral ? "stroke-ink-3" : up ? "stroke-gain" : "stroke-loss"}
       />
     </svg>
   );

@@ -1,24 +1,20 @@
 // Shared lightweight-charts helpers (Phase 6). Used by TradingChart and the
-// portfolio charts so theming + time mapping stay consistent.
+// chart components so theming and time mapping stay consistent.
 import type { UTCTimestamp } from "lightweight-charts";
-
-/** Read a CSS custom property off <body> (chart colors follow the theme). */
-export function cssVar(name: string, fallback = ""): string {
-  if (typeof document === "undefined") return fallback;
-  const v = getComputedStyle(document.body).getPropertyValue(name).trim();
-  return v || fallback;
-}
 
 export type ChartColors = ReturnType<typeof chartColors>;
 
-export function chartColors() {
+/** Read the same palette as the surrounding workspace and chart controls. */
+export function chartColors(element: Element) {
+  const styles = getComputedStyle(element);
+  const color = (name: string, fallback: string) => styles.getPropertyValue(name).trim() || fallback;
   return {
-    gain: cssVar("--gain", "#059669"),
-    loss: cssVar("--loss", "#dc2626"),
-    accent: cssVar("--accent", "#2563eb"),
-    ink3: cssVar("--ink-3", "#94a3b8"),
-    border: cssVar("--border", "#e2e8f0"),
-    surface: cssVar("--surface", "#ffffff"),
+    gain: color("--chart-gain", "#547459"),
+    loss: color("--loss", "#9a4638"),
+    accent: color("--accent", "#35533e"),
+    ink3: color("--ink-3", "#62695d"),
+    border: color("--border", "#d9d5c8"),
+    surface: color("--surface", "#fbfaf6"),
   };
 }
 

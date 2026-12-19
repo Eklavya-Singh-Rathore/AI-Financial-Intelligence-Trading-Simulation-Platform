@@ -5,8 +5,8 @@ import { isActive, pageTitle } from "../lib/nav.mjs";
 
 const ROUTES = [
   { href: "/", label: "Dashboard" },
-  { href: "/simulation", label: "Simulation" },
   { href: "/agents", label: "Agents" },
+  { href: "/chat", label: "Chat" },
   { href: "/insights", label: "Insights" },
 ];
 
@@ -19,13 +19,13 @@ test("section matches exact path and sub-paths, not sibling prefixes", () => {
   assert.equal(isActive("/agents", "/agents"), true);
   assert.equal(isActive("/agents/123", "/agents"), true);
   assert.equal(isActive("/agentsfoo", "/agents"), false);
-  assert.equal(isActive("/simulation", "/agents"), false);
+  assert.equal(isActive("/insights", "/agents"), false);
 });
 
 test("pageTitle picks the matching nav label", () => {
   assert.equal(pageTitle("/", ROUTES), "Dashboard");
   assert.equal(pageTitle("/agents/abc", ROUTES), "Agents");
-  assert.equal(pageTitle("/simulation", ROUTES), "Simulation");
+  assert.equal(pageTitle("/insights", ROUTES), "Insights");
 });
 
 test("pageTitle is empty for routes not in the nav (e.g. instrument detail)", () => {

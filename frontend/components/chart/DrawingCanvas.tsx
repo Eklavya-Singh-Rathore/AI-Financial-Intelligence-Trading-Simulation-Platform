@@ -106,7 +106,7 @@ export function DrawingCanvas({
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, rect.width, rect.height);
-    const c = chartColors();
+    const c = chartColors(canvas);
     const s = state.current;
 
     // Volume Profile (behind drawings, right-anchored)

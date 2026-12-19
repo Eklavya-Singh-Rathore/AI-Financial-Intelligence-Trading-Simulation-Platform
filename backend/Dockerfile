@@ -1,4 +1,4 @@
-# Backend image: FastAPI + ML/backtesting stack on Python 3.12.
+# Backend image: FastAPI and optional local embeddings on Python 3.12.
 # Hardened per audit HIGH-8: explicit COPY, pinned deps, non-root, healthcheck.
 FROM python:3.12-slim
 

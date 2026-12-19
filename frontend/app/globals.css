@@ -3,50 +3,50 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  /* validated light palette (dataviz): gain/loss/accent on white */
-  --gain: #059669;
-  --loss: #dc2626;
-  --accent: #2563eb;
-  --surface: #ffffff;
-  --surface-2: #f8fafc;
-  --border: #e2e8f0;
-  --ink: #0f172a;
-  --ink-2: #475569;
-  --ink-3: #94a3b8;
-  /* premium layer (redesign): purple gradient partner, raised surface, warn,
-     and on-accent text — every value has a dark counterpart below. */
-  --accent-2: #7c3aed;
-  --surface-3: #eef2f7;
-  --on-accent: #ffffff;
-  --warn: #d97706;
-  /* elevation (Phase 6): subtle, ink-hued */
-  --shadow-xs-val: 0 1px 2px 0 rgb(15 23 42 / 0.05);
-  --shadow-sm-val: 0 1px 3px 0 rgb(15 23 42 / 0.09), 0 1px 2px -1px rgb(15 23 42 / 0.06);
-  --shadow-md-val: 0 4px 12px -2px rgb(15 23 42 / 0.10), 0 2px 6px -2px rgb(15 23 42 / 0.06);
-  --shadow-lg-val: 0 10px 30px -6px rgb(15 23 42 / 0.12), 0 4px 10px -4px rgb(15 23 42 / 0.08);
-  --shadow-glow-val: 0 0 0 1px rgb(37 99 235 / 0.12), 0 8px 28px -8px rgb(37 99 235 / 0.28);
+  color-scheme: light;
+  --surface: #fbfaf6;
+  --surface-2: #f1efe7;
+  --surface-3: #e8e5d9;
+  --border: #d9d5c8;
+  --ink: #242a23;
+  --ink-2: #4e564c;
+  --ink-3: #62695d;
+  --accent: #35533e;
+  --accent-2: #7c523a;
+  --accent-fill: #35533e;
+  --on-accent: #fffdf5;
+  --gain: #365f45;
+  --chart-gain: #547459;
+  --gain-fill: #35533e;
+  --loss: #9a4638;
+  --loss-fill: #883e32;
+  --warn: #805324;
+  --type-editorial: var(--font-instrument-serif), Georgia, serif;
+  --shadow-xs-val: 0 1px 2px rgb(38 44 31 / 0.04);
+  --shadow-sm-val: 0 2px 6px rgb(38 44 31 / 0.06);
+  --shadow-md-val: 0 6px 20px rgb(38 44 31 / 0.09);
+  --shadow-lg-val: 0 12px 36px rgb(38 44 31 / 0.13);
 }
 
 .dark {
-  /* validated dark palette (dataviz): on slate-900 */
-  --gain: #059669;
-  --loss: #ef4444;
-  --accent: #3b82f6;
-  --surface: #0f172a;
-  --surface-2: #1e293b;
-  --border: #334155;
-  --ink: #f1f5f9;
-  --ink-2: #94a3b8;
-  --ink-3: #64748b;
-  --accent-2: #8b5cf6;
-  --surface-3: #273449;
-  --on-accent: #ffffff;
-  --warn: #f59e0b;
-  --shadow-xs-val: 0 1px 2px 0 rgb(0 0 0 / 0.30);
-  --shadow-sm-val: 0 1px 3px 0 rgb(0 0 0 / 0.45), 0 1px 2px -1px rgb(0 0 0 / 0.40);
-  --shadow-md-val: 0 6px 16px -4px rgb(0 0 0 / 0.55), 0 2px 6px -2px rgb(0 0 0 / 0.45);
-  --shadow-lg-val: 0 16px 40px -8px rgb(0 0 0 / 0.60), 0 4px 12px -4px rgb(0 0 0 / 0.50);
-  --shadow-glow-val: 0 0 0 1px rgb(59 130 246 / 0.18), 0 10px 34px -8px rgb(59 130 246 / 0.40);
+  color-scheme: dark;
+  --surface: #222620;
+  --surface-2: #2a3028;
+  --surface-3: #364034;
+  --border: #474e43;
+  --ink: #f1efe4;
+  --ink-2: #cbcbbc;
+  --ink-3: #b0b6a8;
+  --accent: #b6d2ae;
+  --accent-2: #d7a887;
+  --gain: #a8cfa6;
+  --chart-gain: #94b492;
+  --loss: #eca799;
+  --warn: #dec196;
+  --shadow-xs-val: 0 1px 2px rgb(0 0 0 / 0.17);
+  --shadow-sm-val: 0 2px 6px rgb(0 0 0 / 0.21);
+  --shadow-md-val: 0 6px 20px rgb(0 0 0 / 0.25);
+  --shadow-lg-val: 0 12px 36px rgb(0 0 0 / 0.3);
 }
 
 @theme inline {
@@ -62,6 +62,9 @@
   --color-ink-2: var(--ink-2);
   --color-ink-3: var(--ink-3);
   --color-on-accent: var(--on-accent);
+  --color-accent-fill: var(--accent-fill);
+  --color-gain-fill: var(--gain-fill);
+  --color-loss-fill: var(--loss-fill);
   --color-warn: var(--warn);
 
   /* Typography: Inter for UI, JetBrains Mono for numerics (next/font vars). */
@@ -72,7 +75,7 @@
   --shadow-sm: var(--shadow-sm-val);
   --shadow-md: var(--shadow-md-val);
   --shadow-lg: var(--shadow-lg-val);
-  --shadow-glow: var(--shadow-glow-val);
+  --font-editorial: var(--type-editorial);
 
   /* Motion: subtle, ease-out (product register — 150–250ms, conveys state). */
   --animate-fade-in: fade-in 150ms ease-out;
@@ -104,6 +107,11 @@ html, body {
   font-family: var(--font-sans);
 }
 
+html { scroll-padding-top: 4.75rem; }
+@media (min-width: 1024px) {
+  html { scroll-padding-top: 7.75rem; }
+}
+
 /* Numerics render in the monospace face with tabular figures so columns of
    prices / percentages align (professional trading-terminal convention). */
 .tabular {
@@ -112,37 +120,108 @@ html, body {
   font-feature-settings: "tnum";
 }
 
-/* ── Premium layer helpers (redesign) ──────────────────────────────────────
-   Token-driven gradients, glass, and glow. Used sparingly — CTAs, hero cards,
-   the topbar, empty states — per the "tasteful premium" direction. */
-.bg-grad-primary {
-  background-image: linear-gradient(135deg, var(--accent), var(--accent-2));
+
+::selection {
+  background: var(--surface-3);
+  color: var(--ink);
 }
-.bg-grad-buy {
-  background-image: linear-gradient(135deg, var(--gain), var(--accent));
+
+.market-workspace,
+body:has(.market-workspace) {
+  color-scheme: light;
+  --surface: #fff;
+  --surface-2: #f4f4f4;
+  --surface-3: #e8e8e8;
+  --border: #d8d8d8;
+  --ink: #171717;
+  --ink-2: #454545;
+  --ink-3: #626262;
+  --accent: #171717;
+  --accent-fill: #171717;
+  --on-accent: #fff;
+  --gain: #17663a;
+  --chart-gain: #237a46;
+  --loss: #aa2929;
+  --loss-fill: #9c2525;
+  --warn: #805324;
+  background: var(--surface);
+  color: var(--ink);
 }
-.glass {
-  background-color: color-mix(in srgb, var(--surface) 72%, transparent);
-  -webkit-backdrop-filter: blur(16px) saturate(1.3);
-  backdrop-filter: blur(16px) saturate(1.3);
-  border: 1px solid color-mix(in srgb, var(--ink) 8%, transparent);
+
+.dark .market-workspace,
+.dark body:has(.market-workspace) {
+  color-scheme: dark;
+  --surface: #090909;
+  --surface-2: #171717;
+  --surface-3: #292929;
+  --border: #343434;
+  --ink: #f4f4f4;
+  --ink-2: #c4c4c4;
+  --ink-3: #a0a0a0;
+  --accent: #f4f4f4;
+  --accent-fill: #f4f4f4;
+  --on-accent: #111;
+  --gain: #85d7a0;
+  --chart-gain: #85d7a0;
+  --loss: #f59a98;
+  --loss-fill: #a13d3d;
+  --warn: #dec196;
 }
-.glow-accent {
-  box-shadow: var(--shadow-glow);
+
+.market-overview-title,
+.market-instruments-title,
+.market-wordmark,
+.market-workspace .page-title,
+.workspace-section-title {
+  font-family: Georgia, "Times New Roman", serif;
+  font-weight: 700;
+  line-height: 1.04;
+  letter-spacing: -0.045em;
 }
-/* Gentle hover elevation for interactive cards; respects reduced motion. */
-.hover-lift {
-  transition: transform 150ms ease-out, box-shadow 150ms ease-out;
+
+.market-overview-title,
+.market-workspace .page-title {
+  font-size: clamp(2.375rem, 5vw, 3.75rem);
 }
-.hover-lift:hover {
-  transform: translateY(-2px);
-  box-shadow: var(--shadow-lg);
+
+.market-instruments-title,
+.workspace-section-title {
+  font-size: clamp(1.8rem, 3vw, 2.5rem);
 }
-@media (prefers-reduced-motion: reduce) {
-  .hover-lift {
-    transition: none;
+
+.market-wordmark {
+  font-size: 2rem;
+}
+
+@layer components {
+  .page-heading {
+    display: flex;
+    align-items: end;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.85rem 1.5rem;
+    padding-block: 0.5rem 1rem;
+    border-bottom: 1px solid var(--border);
   }
-  .hover-lift:hover {
-    transform: none;
+
+  .page-title {
+    color: var(--ink);
+    font: 400 clamp(2.45rem, 5vw, 4rem) / 0.98 var(--type-editorial);
+    letter-spacing: -0.025em;
+  }
+
+  .metric-strip {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    border-block: 1px solid var(--border);
+  }
+
+  .metric-strip > :nth-child(even) { border-inline-start: 1px solid var(--border); }
+  .metric-strip > :nth-child(n + 3) { border-top: 1px solid var(--border); }
+
+  @media (min-width: 640px) {
+    .metric-strip { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .metric-strip > :nth-child(n + 2) { border-inline-start: 1px solid var(--border); }
+    .metric-strip > :nth-child(n + 3) { border-top: 0; }
   }
 }

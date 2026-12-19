@@ -1,0 +1,91 @@
+.ribbon {
+  display: flex;
+  border-block: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.viewport {
+  container-type: inline-size;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.track {
+  display: flex;
+  width: max-content;
+  animation: roll 36s linear infinite;
+}
+
+.quotes {
+  display: flex;
+  min-width: 100cqw;
+}
+
+.quote {
+  display: flex;
+  flex: 1 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  min-height: 3rem;
+  padding-inline: 1.35rem;
+  border-inline-end: 1px solid var(--border);
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+
+.track[data-paused="true"] {
+  animation: none;
+}
+
+.viewport:has(.track[data-paused="true"]) {
+  overflow-x: auto;
+}
+
+.track[data-paused="true"] .quotes[aria-hidden="true"] {
+  display: none;
+}
+
+.viewport:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+}
+
+.viewport:focus-visible .track {
+  animation-play-state: paused;
+}
+
+@media (hover: hover) {
+  .viewport:hover .track {
+    animation-play-state: paused;
+  }
+}
+
+.control {
+  display: grid;
+  flex: 0 0 2.75rem;
+  place-items: center;
+  border-inline-start: 1px solid var(--border);
+  color: var(--ink-2);
+}
+
+.control:hover {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
+.control:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -4px;
+}
+
+@keyframes roll {
+  to { transform: translateX(-50%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .viewport { overflow-x: auto; }
+  .track { animation: none; }
+  .quotes[aria-hidden="true"], .control { display: none; }
+}

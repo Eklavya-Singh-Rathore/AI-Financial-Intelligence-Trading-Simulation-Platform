@@ -21,19 +21,16 @@ export default function RouteError({
 
   return (
     <div className="flex min-h-[50vh] items-center justify-center p-6">
-      <div className="w-full max-w-md rounded-lg border border-line bg-surface p-6 text-center">
-        <span className="mx-auto mb-3 grid size-10 place-items-center rounded-full bg-warn/10 text-warn">
-          <AlertTriangle size={18} />
-        </span>
-        <h2 className="text-base font-semibold text-ink">Something went wrong</h2>
+      <div className="w-full max-w-xl border-y border-line py-8">
+        <AlertTriangle aria-hidden className="mb-3 text-warn" size={18} />
+        <h1 className="page-title">This page couldn’t load</h1>
         <p className="mt-1 text-sm text-ink-2">
-          This page hit an unexpected error. Your data is safe — try again, or
-          head back to the dashboard.
+          Try loading the page again or return to the dashboard.
         </p>
         {error.digest && (
           <p className="mt-1 text-[11px] text-ink-3 tabular">ref: {error.digest}</p>
         )}
-        <div className="mt-4 flex items-center justify-center gap-2">
+        <div className="mt-5 flex flex-wrap items-center gap-3">
           <Button size="sm" onClick={reset}>
             Try again
           </Button>
