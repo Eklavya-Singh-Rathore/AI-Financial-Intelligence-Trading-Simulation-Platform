@@ -19,7 +19,7 @@ Vercel frontend ──BACKEND_URL──► Render web service ──INFERENCE_SP
 |---|---|
 | 512 MB RAM | the slim image delegates embeddings to the Space |
 | 0.1 CPU | LLM work runs through external providers |
-| Sleeps after 15 min idle | `.github/workflows/keepalive.yml` pings `/live` every 10 min |
+| Sleeps after 15 min idle | Entry requests wake the backend and wait for database readiness |
 | 750 instance-hours/month | covers exactly one always-awake service |
 | Ephemeral disk | nothing is persisted locally (DB = Supabase; models = Space) |
 | May restart anytime | startup sweep marks orphaned agent runs failed; ingest is idempotent |
@@ -86,15 +86,15 @@ curl -s "https://api.render.com/v1/services/<srv-id>/deploys?limit=1" \
 > Rotate any API key that was ever shared in chat/e-mail after the deployment
 > is done (Render dashboard → Account Settings → API Keys).
 
-## Keep-alive (required for the scheduler)
+## On-demand startup
 
-Free instances spin down after 15 idle minutes — a sleeping instance silently
-misses the 13:00 UTC ingest cron. Set the repo **Actions variable**
-`BACKEND_LIVE_URL=https://<service>.onrender.com/live`; the
-[`keepalive`](../.github/workflows/keepalive.yml) workflow then pings it every
-10 minutes (also runnable manually via *workflow dispatch*). The backend's own
-scheduler keeps the HF Space warm (`space_keepalive` job, every 6 h) — no
-GitHub secret needed for that.
+Free instances sleep after 15 minutes without inbound traffic. Guest entry and
+account access request the backend on demand and wait for the database before
+entering the workspace. The inference Space is needed only for research
+features that use embeddings and already wakes on the first such request.
+
+Scheduled ingestion runs when the backend is up. A free instance that is
+asleep at the scheduled time can miss that run.
 
 ## Database migrations
 
@@ -124,7 +124,7 @@ Then set `BACKEND_URL` on the Vercel project and run the browser E2E
 
 ## Free-tier caveats (accepted)
 
-- **Cold start** ~1 min if the keepalive ever misses (first request after
+- **Cold start** ~1 min (first request after
   sleep is slow; the frontend proxy budget is 300 s).
 - **No shell access**; debug via Render logs (dashboard → Logs).
 - **Restarts can happen anytime**: agent runs in flight are marked failed by

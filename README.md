@@ -30,11 +30,11 @@ A Next.js app on Vercel proxies requests to FastAPI on Render. Supabase provides
 | Supabase | Auth, saved workspace data, and pgvector storage for research and news embeddings. |
 | Gemini and OpenAI | Gemini generates agent reports and chat replies. OpenAI can serve as a fallback when configured and available. |
 | Hugging Face Space | Serves 384-dimensional MiniLM embeddings on CPU for semantic news retrieval and research memory. |
-| GitHub Actions | Runs frontend, backend, database integration, and Docker checks. The keepalive workflow pings Render on a best-effort schedule. |
+| GitHub Actions | Runs frontend, backend, database integration, and Docker checks. Entry requests wake the backend on demand. |
 
 The Hugging Face Space lets the Render image run without PyTorch. It turns text into vectors for similarity search. Gemini or the configured fallback generates the written answers. When embeddings are unavailable, semantic retrieval and memory may be limited.
 
-The first request after the free Render service goes idle can take about a minute. [Render free service behavior](https://render.com/docs/free#spinning-down-on-idle)
+After Render goes idle, guest entry and sign-in show a startup message while the API and database become ready. A failed startup can be retried from the same screen. [Render free service behavior](https://render.com/docs/free#spinning-down-on-idle)
 
 ## Run locally
 

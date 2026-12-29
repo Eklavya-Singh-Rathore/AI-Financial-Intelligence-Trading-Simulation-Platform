@@ -7,9 +7,8 @@
 #
 # Free-tier notes: 512 MB RAM / 0.1 CPU; the slim image (Dockerfile.render,
 # no torch) keeps embeddings inference on the Hugging Face Space.
-# The instance sleeps after 15 min without traffic - the keepalive GitHub
-# Actions workflow (.github/workflows/keepalive.yml) pings /live every 10 min
-# so the 13:00 UTC ingest job actually fires.
+# The instance sleeps after 15 minutes without inbound traffic. The app
+# waits for API and database readiness when a visitor starts a workspace.
 services:
   - type: web
     name: stock-ai-backend
