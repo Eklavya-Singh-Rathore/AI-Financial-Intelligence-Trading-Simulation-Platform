@@ -31,8 +31,8 @@ async def health() -> dict:
         "embeddings_mode": settings.embeddings_mode,
         "embedding_model_id": settings.embedding_model_id,
     }
-    # In remote mode, report what the Space last said it had loaded (from the
-    # keepalive job's cached /health ping — never a blocking request here).
+    # In remote mode, report what the Space last said it had loaded (from a
+    # cached /health response — never a blocking request here).
     if settings.embeddings_mode.strip().lower() == "remote":
         from app.services.space_client import get_space_client
 

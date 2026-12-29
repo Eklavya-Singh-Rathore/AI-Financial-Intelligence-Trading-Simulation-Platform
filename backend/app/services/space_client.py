@@ -53,8 +53,7 @@ class SpaceClient:
         self.backoff_base = backoff_base
         self.wake_max_wait = wake_max_wait
         # Last successful /health payload, cached so the backend /health can
-        # report the remote model ids without issuing its own Space request
-        # (the 6-hourly keepalive job refreshes this).
+        # report the remote model ids without issuing its own Space request.
         self.last_health: dict[str, Any] | None = None
         self.last_health_at: float | None = None
         headers: dict[str, str] = {}
@@ -77,7 +76,7 @@ class SpaceClient:
         )
 
     def health(self) -> dict[str, Any]:
-        """GET /health (also used as the keep-warm ping); caches the payload."""
+        """GET /health and cache the payload."""
         data = self._request("GET", "/health", op="health")
         self.last_health = data
         self.last_health_at = time.time()

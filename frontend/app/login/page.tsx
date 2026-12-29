@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Button, Input } from "@/components/ui";
 import { authConfigured, supabaseBrowser } from "@/lib/supabase";
-import { enterGuestWorkspace, isGuestWorkspace, leaveGuestWorkspace } from "@/lib/localGuest";
+import { enterGuestWorkspace, getGuestSession, isGuestWorkspace, leaveGuestWorkspace } from "@/lib/localGuest";
 import earthBackground from "./earth-background.webp";
 import styles from "./landing.module.css";
 
@@ -31,6 +31,7 @@ export default function LandingPage() {
   const [password, setPassword] = useState("");
   const [showPw, setShowPw] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [guestBusy, setGuestBusy] = useState(false);
@@ -63,12 +64,11 @@ export default function LandingPage() {
     setGuestBusy(true);
     setGuestError(null);
     try {
-      const res = await fetch("/api/guest", { method: "POST" });
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        throw new Error(body?.error ?? "guest sign-in failed");
-      }
+      await getGuestSession();
+      clearAssistantSession();
       enterGuestWorkspace();
+      // Keep the newly allocated per-document workspace through navigation.
+      router.replace("/");
     } catch (err) {
       setGuestError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -82,15 +82,21 @@ export default function LandingPage() {
     setError(null);
     setNotice(null);
     try {
-      const supabase = supabaseBrowser();
       const address = email.trim();
+      const profileName = username.trim();
+      if (authMode === "signup" && !profileName) {
+        setError("Enter a username.");
+        return;
+      }
+      setStarting(true);
+      const ready = await fetch("/api/guest?mode=account", { method: "POST", cache: "no-store" });
+      if (!ready.ok) {
+        const problem = await ready.json().catch(() => null);
+        throw new Error(problem?.error ?? "FinIntel could not start. Please try again.");
+      }
+      setStarting(false);
+      const supabase = supabaseBrowser();
       if (authMode === "signup") {
-        const profileName = username.trim();
-        if (!profileName) {
-          setError("Enter a username.");
-          return;
-        }
-
         const { data, error } = await supabase.auth.signUp({
           email: address,
           password,
@@ -123,6 +129,7 @@ export default function LandingPage() {
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
+      setStarting(false);
       setBusy(false);
     }
   };
@@ -153,10 +160,10 @@ export default function LandingPage() {
           Price charts, company financials, and multi-agent research for Indian equities.
         </p>
         <div className={styles.actions}>
-          <Button variant="outline" className={styles.signIn} onClick={() => openAuth("signin")}>
+          <Button variant="outline" className={styles.signIn} disabled={guestBusy} onClick={() => openAuth("signin")}>
             Sign in
           </Button>
-          <Button className={styles.signUp} onClick={() => openAuth("signup")}>
+          <Button className={styles.signUp} disabled={guestBusy} onClick={() => openAuth("signup")}>
             Sign up
           </Button>
         </div>
@@ -166,8 +173,9 @@ export default function LandingPage() {
           disabled={guestBusy}
           className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-sm px-2 text-base underline underline-offset-4 hover:text-neutral-300 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-60 sm:text-lg"
         >
-          {guestBusy ? "Opening workspace…" : "Continue as Guest"} <ArrowRight size={17} aria-hidden="true" />
+          Continue as Guest <ArrowRight size={17} aria-hidden="true" />
         </button>
+        {guestBusy && !authMode && <p role="status" className="mt-2 text-sm text-neutral-300">Starting FinIntel. This can take about a minute after it’s been idle.</p>}
         {guestError && !authMode && <p role="alert" className="mt-2 text-sm text-loss">{guestError}</p>}
       </section>
 
@@ -214,6 +222,7 @@ export default function LandingPage() {
             </div>
             {error && <p role="alert" className="text-sm text-loss">{error}</p>}
             {notice && <p role="status" className="text-sm text-gain">{notice}</p>}
+            {starting && <p role="status" className="text-sm text-ink-2">Starting FinIntel. This can take about a minute after it’s been idle.</p>}
             <Button type="submit" disabled={busy || guestBusy} className="h-11 w-full">
               {busy ? "Please wait…" : authMode === "signup" ? "Create account" : "Sign in"}
             </Button>
@@ -225,8 +234,9 @@ export default function LandingPage() {
         )}
         <button type="button" disabled={busy || guestBusy} onClick={continueAsGuest}
           className="mt-3 min-h-10 w-full text-sm text-ink-2 underline underline-offset-4 hover:text-ink disabled:opacity-60">
-          {guestBusy ? "Opening workspace…" : "Continue as Guest"}
+          Continue as Guest
         </button>
+        {guestBusy && <p role="status" className="mt-2 text-sm text-ink-2">Starting FinIntel. This can take about a minute after it’s been idle.</p>}
         {guestError && <p role="alert" className="mt-2 text-sm text-loss">{guestError}</p>}
       </dialog>
     </div>

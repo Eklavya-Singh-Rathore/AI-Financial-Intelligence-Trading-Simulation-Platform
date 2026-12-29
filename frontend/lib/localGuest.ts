@@ -18,7 +18,6 @@ export function isGuestWorkspace() {
 
 export function enterGuestWorkspace() {
   sessionStorage.setItem(GUEST_TAB, "1");
-  window.location.assign("/");
 }
 
 export function exitGuestWorkspace() {
@@ -35,7 +34,8 @@ export function getGuestSession() {
   workspace ??= fetch("/api/guest", { method: "PUT", cache: "no-store" })
     .then(async (response) => {
       if (!response.ok) {
-        throw new ApiHttpError(response, "The guest workspace could not be started. Try again shortly.");
+        const error = await response.json().catch(() => null);
+        throw new ApiHttpError(response, error?.error ?? "The guest workspace could not be started. Please try again.");
       }
       const body = await response.json();
       if (typeof body.token !== "string") throw new Error("Could not start the guest workspace.");

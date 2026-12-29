@@ -3,7 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { LogOut, Menu, Search } from "lucide-react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useTheme } from "next-themes";
 import { useEffect, useState } from "react";
 import clsx from "clsx";
@@ -89,8 +89,9 @@ function MarketClock() {
 
 /** Account avatar and sign-out for signed-in users. */
 function AccountMenu({ menuSide = "bottom" }: { menuSide?: "top" | "bottom" }) {
-  const router = useRouter();
   const [account, setAccount] = useState<{ email: string; name: string } | null>(null);
+  const [signingOut, setSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState(false);
   useEffect(() => {
     if (!authConfigured()) return;
     supabaseBrowser()
@@ -104,15 +105,23 @@ function AccountMenu({ menuSide = "bottom" }: { menuSide?: "top" | "bottom" }) {
   }, []);
   if (!account) return null;
   const signOut = async () => {
-    await supabaseBrowser().auth.signOut();
+    setSigningOut(true);
+    setSignOutError(false);
+    try {
+      const { error } = await supabaseBrowser().auth.signOut();
+      if (error) throw error;
+    } catch {
+      setSigningOut(false);
+      setSignOutError(true);
+      return;
+    }
     // Phase 7: drop the floating-chat session so the next user starts fresh.
     try {
       localStorage.removeItem("assistant_session_id");
     } catch {
       /* localStorage unavailable — nothing to clear */
     }
-    router.push("/login");
-    router.refresh();
+    window.location.replace("/login");
   };
   return (
     <DropdownMenu
@@ -130,9 +139,11 @@ function AccountMenu({ menuSide = "bottom" }: { menuSide?: "top" | "bottom" }) {
         </div>
       </div>
       <div className="pt-1">
-        <DropdownItem onClick={signOut} className="hover:text-loss">
-          <LogOut size={15} /> Sign out
+        <DropdownItem onClick={(event) => { event.stopPropagation(); void signOut(); }}
+          disabled={signingOut} className="hover:text-loss">
+          <LogOut size={15} /> {signingOut ? "Signing out…" : "Sign out"}
         </DropdownItem>
+        {signOutError && <p role="alert" className="px-2.5 py-2 text-sm text-loss">Could not sign out. Please try again.</p>}
       </div>
     </DropdownMenu>
   );
@@ -198,7 +209,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
       window.removeEventListener("pageshow", restartRestoredGuest);
       window.removeEventListener("pagehide", closeGuest);
     };
-  }, []);
+  }, [pathname]);
 
   useEffect(() => {
     setNavOpen(false);
