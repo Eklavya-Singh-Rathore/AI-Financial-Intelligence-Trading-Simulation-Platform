@@ -23,6 +23,26 @@ function clearAssistantSession() {
   }
 }
 
+async function wakeSleepingBackend(signal: AbortSignal) {
+  try {
+    const response = await fetch("/api/guest", { cache: "no-store", signal });
+    if (!response.ok) return;
+    const { wakeUrl } = await response.json();
+    if (typeof wakeUrl !== "string") return;
+    // Render may throttle server-to-server requests while it sleeps. The
+    // browser asks Render to wake once, while the server verifies readiness.
+    await fetch(wakeUrl, {
+      mode: "no-cors",
+      credentials: "omit",
+      referrerPolicy: "no-referrer",
+      cache: "no-store",
+      signal,
+    });
+  } catch {
+    // The same-origin entry request owns loading, retry, and error feedback.
+  }
+}
+
 export default function LandingPage() {
   const router = useRouter();
   const [authMode, setAuthMode] = useState<"signin" | "signup" | null>(null);
@@ -63,6 +83,8 @@ export default function LandingPage() {
   const continueAsGuest = async () => {
     setGuestBusy(true);
     setGuestError(null);
+    const wake = new AbortController();
+    void wakeSleepingBackend(wake.signal);
     try {
       await getGuestSession();
       clearAssistantSession();
@@ -72,6 +94,7 @@ export default function LandingPage() {
     } catch (err) {
       setGuestError(err instanceof Error ? err.message : String(err));
     } finally {
+      wake.abort();
       setGuestBusy(false);
     }
   };
@@ -81,6 +104,7 @@ export default function LandingPage() {
     setBusy(true);
     setError(null);
     setNotice(null);
+    const wake = new AbortController();
     try {
       const address = email.trim();
       const profileName = username.trim();
@@ -89,6 +113,7 @@ export default function LandingPage() {
         return;
       }
       setStarting(true);
+      void wakeSleepingBackend(wake.signal);
       const ready = await fetch("/api/guest?mode=account", { method: "POST", cache: "no-store" });
       if (!ready.ok) {
         const problem = await ready.json().catch(() => null);
@@ -129,6 +154,7 @@ export default function LandingPage() {
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
+      wake.abort();
       setStarting(false);
       setBusy(false);
     }
