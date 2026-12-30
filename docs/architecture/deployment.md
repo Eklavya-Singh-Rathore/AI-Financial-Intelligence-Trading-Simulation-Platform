@@ -1,7 +1,8 @@
 # Deployment Architecture
 
-Four managed surfaces, all on free tiers (≈ $0/month), auto-deploying from
-`main`. Runbooks: [deploy-render.md](../deploy-render.md),
+Four managed surfaces run on free tiers (≈ $0/month). Vercel deploys from
+`main`, and Render releases use the selected revision from that branch.
+Runbooks: [deploy-render.md](../deploy-render.md),
 [deploy-hf-space.md](../deploy-hf-space.md); env: [environment.md](../environment.md).
 
 ```
@@ -38,13 +39,13 @@ Hub; no weights are committed to the Space repo. `infrastructure/hf-space/` is
 the source of truth (its `kronos_src/` is kept byte-identical to the backend
 copy — CI enforces the diff).
 
-## Keep-alive
+## Startup after idle
 
-- GitHub Actions cron `.github/workflows/keepalive.yml` pings the Render `/live`
-  every 10 min (repo variable `BACKEND_LIVE_URL`) so the free instance never
-  sleeps and the 13:00 UTC daily ingest fires.
-- The backend scheduler pings the Space `/health` every 6 h (`space_keepalive`)
-  so the Space never hits its ~48 h idle shutdown.
+Guest entry and password login trigger a public Render health request from
+the browser. Vercel waits for API and database readiness before entry. The
+research features wake the inference Space on demand. Scheduled market
+ingestion runs while Render is awake and can miss its scheduled run if the
+service is idle.
 
 ## CI/CD (`.github/workflows/ci.yml`)
 
@@ -52,7 +53,8 @@ copy — CI enforces the diff).
 check) · `integration` (pgvector Postgres, `base_schema.sql` + `alembic upgrade
 head` + db-marked tests) · `frontend` (tsc → `node:test` → build) · `docker`
 (full image **and** slim Render image, asserting the slim image boots
-torch-free). Merges to `main` trigger Vercel + Render auto-deploys.
+torch-free). Merges to `main` trigger Vercel deployments. Deploy Render when
+backend code or configuration changes.
 
 ## Migrations & data
 

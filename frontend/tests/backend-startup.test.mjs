@@ -9,9 +9,9 @@ async function withBackend(responses, run) {
   const server = createServer((req, res) => {
     assert.equal(req.method, "GET");
     assert.equal(req.url, "/health");
-    const [status, contentType, body, waitMs] = responses[Math.min(probes++, responses.length - 1)];
+    const [status, contentType, body, waitMs, headers] = responses[Math.min(probes++, responses.length - 1)];
     const reply = () => {
-      res.writeHead(status, { "content-type": contentType });
+      res.writeHead(status, { "content-type": contentType, ...headers });
       res.end(body);
     };
     if (waitMs) setTimeout(reply, waitMs);
@@ -52,6 +52,13 @@ test("returns immediately when the first probe is ready", async () => {
 test("keeps a cold-start request connected while Render starts", async () => {
   await withBackend([[...ready, 150]], async (url, probes) => {
     assert.equal(await waitForBackend(url, options()), true);
+    assert.equal(probes(), 1);
+  });
+});
+
+test("respects the host's Retry-After before checking readiness again", async () => {
+  await withBackend([[429, "text/plain", "Limited", 0, { "Retry-After": "10" }], ready], async (url, probes) => {
+    assert.equal(await waitForBackend(url, { ...options(), budgetMs: 175 }), false);
     assert.equal(probes(), 1);
   });
 });

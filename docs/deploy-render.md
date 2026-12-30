@@ -88,9 +88,11 @@ curl -s "https://api.render.com/v1/services/<srv-id>/deploys?limit=1" \
 
 ## On-demand startup
 
-Free instances sleep after 15 minutes without inbound traffic. Guest entry and
-account access request the backend on demand and wait for the database before
-entering the workspace. The inference Space is needed only for research
+Free instances sleep after 15 minutes without inbound traffic. When a visitor
+submits guest entry or account access, the browser requests the public Render
+health endpoint once, without credentials. This starts the service even when
+Render throttles the Vercel request. Vercel respects rate limits and waits for
+the API and database to be ready before entering the workspace. The inference Space is needed only for research
 features that use embeddings and already wakes on the first such request.
 
 Scheduled ingestion runs when the backend is up. A free instance that is

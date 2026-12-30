@@ -30,8 +30,14 @@ function guestResponse(request: Request, body: object) {
 }
 
 export function GET(request: Request) {
-  const enabled = Boolean(guestBackend(request));
-  return NextResponse.json({ enabled, temporary: enabled });
+  const backend = guestBackend(request);
+  const origin = backend && URL.parse(backend.base);
+  // Only expose the public Render health endpoint. Other backends are private
+  // to the server and the application never forwards credentials in this probe.
+  const wakeUrl = origin?.protocol === "https:" && origin.hostname.endsWith(".onrender.com")
+    ? `${origin.origin}/health`
+    : null;
+  return json({ enabled: Boolean(backend), temporary: Boolean(backend), wakeUrl });
 }
 
 export async function POST(request: Request) {
