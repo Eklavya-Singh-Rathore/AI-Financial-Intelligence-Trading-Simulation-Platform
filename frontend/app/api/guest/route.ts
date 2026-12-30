@@ -87,4 +87,4 @@ export async function DELETE(request: Request) {
   return new Response(null, { status: 204 });
 }
 
-export const maxDuration = 120;
+export const maxDuration = 150;

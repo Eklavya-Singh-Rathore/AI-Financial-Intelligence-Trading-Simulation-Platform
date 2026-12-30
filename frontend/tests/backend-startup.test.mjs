@@ -9,9 +9,13 @@ async function withBackend(responses, run) {
   const server = createServer((req, res) => {
     assert.equal(req.method, "GET");
     assert.equal(req.url, "/health");
-    const [status, contentType, body] = responses[Math.min(probes++, responses.length - 1)];
-    res.writeHead(status, { "content-type": contentType });
-    res.end(body);
+    const [status, contentType, body, waitMs] = responses[Math.min(probes++, responses.length - 1)];
+    const reply = () => {
+      res.writeHead(status, { "content-type": contentType });
+      res.end(body);
+    };
+    if (waitMs) setTimeout(reply, waitMs);
+    else reply();
   });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -40,6 +44,13 @@ test("waits through a Render wake page and database startup before opening the w
 
 test("returns immediately when the first probe is ready", async () => {
   await withBackend([ready], async (url, probes) => {
+    assert.equal(await waitForBackend(url, options()), true);
+    assert.equal(probes(), 1);
+  });
+});
+
+test("keeps a cold-start request connected while Render starts", async () => {
+  await withBackend([[...ready, 150]], async (url, probes) => {
     assert.equal(await waitForBackend(url, options()), true);
     assert.equal(probes(), 1);
   });
